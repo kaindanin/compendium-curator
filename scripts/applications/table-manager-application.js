@@ -2377,22 +2377,12 @@ export class TableManagerApplication
             generateVisibleProfiles:
                 this.#onGenerateVisibleProfiles,
             createProfile: this.#onCreateProfile,
-            createCategoryFilterGroup:
-                this.#onCreateCategoryFilterGroup,
-            editCategoryFilterGroup:
-                this.#onEditCategoryFilterGroup,
-            duplicateCategoryFilterGroup:
-                this.#onDuplicateCategoryFilterGroup,
-            deleteCategoryFilterGroup:
-                this.#onDeleteCategoryFilterGroup,
             importProfileBundle: this.#onImportProfileBundle,
             saveGlobalFilters: this.#onSaveGlobalFilters,
             loadGlobalFilters: this.#onLoadGlobalFilters,
             clearGlobalFilters: this.#onClearGlobalFilters,
             editGroupingRanges: this.#onEditGroupingRanges,
             editManualGroups: this.#onEditManualGroups,
-            filterGroupInclusions:
-                this.#onFilterGroupInclusions,
             manualExclusions: this.#onManualExclusions,
             profileInclusions: this.#onDirectObjects,
             generateProfile: this.#onGenerateProfile,

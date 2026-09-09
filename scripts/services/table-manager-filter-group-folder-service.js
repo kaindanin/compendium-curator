@@ -394,9 +394,13 @@ function installTree(application, element) {
     if (!list)
         return;
 
-    application._ccCollapsedFilterGroupFolders ??= new Set();
     const storage = TableProfileStorageService.getStorage();
     const folders = storage.filterGroupFolders ?? {};
+    // Categories use the same initial collapsed state as table folders while
+    // preserving each manual toggle for the current manager session.
+    application._ccCollapsedFilterGroupFolders ??= new Set(
+        Object.keys(folders)
+    );
     const groups = storage.filterGroups ?? {};
     const groupElements = new Map(
         [...list.children]

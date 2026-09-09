@@ -975,6 +975,12 @@ export class TableFilterGroupApplication
             });
         }
 
+        if (this.managerApp?.managerApp?.rendered) {
+            this.managerApp.managerApp.render({
+                force: true
+            });
+        }
+
         const groupEditor =
             this.managerApp
                 ?._filterGroupEditor;

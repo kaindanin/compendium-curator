@@ -218,6 +218,25 @@ test("stores category item rules and invalidates linked tables", async () => {
     );
 });
 
+test("renaming a generated table invalidates its generation revision", async () => {
+    const before = TableProfileStorageService
+        .getProfiles()
+        .shop
+        .revision;
+
+    const renamed = await TableProfileStorageService.renameProfile(
+        "shop",
+        "Tienda renombrada"
+    );
+
+    assert.equal(renamed.name, "Tienda renombrada");
+    assert.equal(renamed.revision, before + 1);
+    assert.equal(
+        TableProfileStorageService.getProfiles().shop.revision,
+        before + 1
+    );
+});
+
 test("exports the category hierarchy with bundle version 4", () => {
     const bundle = TableProfileStorageService
         .exportProfileBundle("shop");

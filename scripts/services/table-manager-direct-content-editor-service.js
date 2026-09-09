@@ -234,7 +234,8 @@ function sourceRecord(profile, sourceKey) {
 function sourceCriterion(
     profile,
     sourceKey,
-    fallbackProfile = profile
+    fallbackProfile = profile,
+    fallbackCriterion = null
 ) {
     const stored = String(
         sourceRecord(profile, sourceKey)
@@ -242,8 +243,11 @@ function sourceCriterion(
         ""
     ).trim();
 
-    return CRITERIA.includes(stored)
-        ? stored
+    if (CRITERIA.includes(stored))
+        return stored;
+
+    return CRITERIA.includes(fallbackCriterion)
+        ? fallbackCriterion
         : profileCriterion(fallbackProfile);
 }
 
@@ -1203,14 +1207,18 @@ function localSources(profile, filterGroups) {
         )
     );
     const key = "all";
-    const criterion = "none";
+    const criterion = sourceCriterion(
+        profile,
+        key,
+        profile,
+        "none"
+    );
 
     return [{
         key,
         sourceId: key,
         type: "all",
         editable: true,
-        lockedFlat: true,
         numbered: false,
         icon: "fas fa-layer-group",
         kind: "",
@@ -1225,7 +1233,11 @@ function localSources(profile, filterGroups) {
             criterion
         ),
         criterion,
-        ranges: [],
+        ranges: sourceRanges(
+            profile,
+            key,
+            criterion
+        ),
         weight: positiveNumber(
             sourceRecord(profile, key)?.weight,
             1

@@ -46,6 +46,9 @@ import {
     registerTableManagerBulkActions
 } from "./services/table-manager-bulk-actions-service.js";
 import {
+    registerTableManagerCategoryContent
+} from "./services/table-manager-category-content-service.js";
+import {
     registerItemSheetOverridePrototype
 } from "./hooks/item-sheet-overrides.js";
 import {
@@ -79,6 +82,7 @@ Hooks.once("init", () => {
     registerTableManagerFolders();
     registerTableManagerFilterGroupFolders();
     registerTableManagerBulkActions();
+    registerTableManagerCategoryContent();
     registerItemSheetOverridePrototype();
     registerObjectOverrideActorImport();
     registerCompendiumDirectoryEnhancements();

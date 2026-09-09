@@ -5596,6 +5596,7 @@ export class TableProfileStorageService {
             return profile;
 
         profile.name = normalizedName;
+        profile.revision = Number(profile.revision ?? 1) + 1;
 
         await game.settings.set(
             MODULE_ID,

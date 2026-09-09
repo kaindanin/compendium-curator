@@ -64,10 +64,6 @@
 }
 
 .cc-toolbar-container {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
@@ -76,6 +72,30 @@
 
     background: transparent;
     box-shadow: none;
+}
+
+/*
+ * La barra de Curator no debe desplazarse ni superponerse a resultados. El
+ * panel conserva los controles arriba y delega el único scroll a la lista.
+ */
+.compendium-browser [data-application-part="results"] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.cc-toolbar-container + .items-list.browser-results {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    contain: paint;
+}
+
+.cc-toolbar-container + .items-list.browser-results .items-header.header {
+    position: sticky !important;
+    top: 0;
+    z-index: 1;
 }
 
 .cc-mode-toolbar,
@@ -225,23 +245,65 @@
     overflow-y: auto;
 }
 .cc-table-content-workspace .cc-table-profile-editor-section {
-    margin: 0.6rem 0;
+    margin: 0.4rem 0;
     padding: 0;
+
+    /* Same root level as a table/category card in the manager. */
+    border: 0;
+    border-radius: 6px;
+    background: var(--dnd5e-background-card);
+    overflow: hidden;
+}
+.cc-table-content-workspace .cc-table-profile-editor-section > summary {
+    padding: 0.4rem 0.5rem;
+}
+.cc-table-content-workspace .cc-table-profile-editor-section > .cc-content-section-body {
+    border-top: 1px solid rgb(255 255 255 / 5%);
+    background: rgb(0 0 0 / 12%);
 }
 .cc-table-content-workspace .cc-content-section-body {
-    padding: 0.5rem;
+    padding: 0.4rem;
 }
 .cc-table-content-workspace .cc-content-source-preview {
-    margin: 0.35rem 0;
-    border: 1px solid var(--color-border-light-primary);
+    margin: 0.25rem 0;
+
+    /* Nested source cards use the same darker level as grouped table rows. */
+    border: 1px solid rgb(255 255 255 / 7%);
     border-radius: 4px;
+    background: rgb(0 0 0 / 16%);
+    overflow: hidden;
 }
-.cc-table-content-workspace .cc-content-source-preview summary > span {
-    flex: 1;
+.cc-table-content-workspace .cc-content-source-preview > summary {
+    padding: 0.35rem 0.45rem;
+}
+.cc-table-content-workspace .cc-content-source-preview > :not(summary) {
+    border-top: 1px solid rgb(255 255 255 / 7%);
+    padding: 0.35rem 0.45rem;
+    background: rgb(0 0 0 / 10%);
+}
+.cc-table-content-workspace .cc-content-source-preview summary > span:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.cc-table-content-workspace .cc-content-source-preview summary > input + span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.cc-table-content-workspace .cc-content-source-preview summary > .cc-table-manager-filter-group-heading-actions {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    margin-left: auto;
 }
 .cc-table-content-workspace .cc-content-preview .item-list {
     max-height: 280px;
     overflow-y: auto;
+}
+.cc-table-content-workspace .cc-content-source-preview .cc-table-filter-detail-block {
+    /* Detail cards and result lists sit one level below their source card. */
+    background: rgb(0 0 0 / 10%);
+}
+.cc-table-content-workspace .cc-content-source-preview .items-section.card {
+    background: rgb(0 0 0 / 10%);
 }
 .cc-table-content-workspace .cc-table-profile-direct-objects {
     height: auto;
@@ -716,11 +778,11 @@
 .cc-table-filter-details-blocks {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.35rem;
 }
 
 .cc-table-filter-detail-block {
-    padding: 0.55rem 0.7rem;
+    padding: 0.35rem 0.5rem;
 
     background: var(--dnd5e-background-card);
 
@@ -734,7 +796,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.65rem;
 }
 
 .cc-table-filter-detail-state {
@@ -747,8 +809,8 @@
     display: flex;
     flex-direction: column;
 
-    margin-top: 0.45rem;
-    padding-top: 0.35rem;
+    margin-top: 0.3rem;
+    padding-top: 0.25rem;
 
     border-top: 1px solid
         rgb(255 255 255 / 7%);
@@ -758,9 +820,9 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.65rem;
 
-    padding: 0.25rem 0 0.25rem 0.65rem;
+    padding: 0.18rem 0 0.18rem 0.45rem;
 }
 
 .cc-table-filter-detail-choice
@@ -868,13 +930,37 @@
 .cc-table-profile-list > .filter-element {
     flex: 0 0 auto;
 
-    margin: 0 0 0.75rem;
+    gap: 0.35rem;
+    margin: 0 0 0.5rem;
+}
+
+/* Keep the manager search compact without changing the browser-wide search UI. */
+.cc-table-profile-list > .filter-element > search,
+.cc-table-profile-list > .filter-element > search > input,
+.cc-table-profile-list > .filter-element > search > .controls {
+    height: 32px;
+}
+
+.cc-table-profile-list > .filter-element > search > input {
+    padding-top: 7px;
+    padding-bottom: 7px;
+    border-color: rgb(255 255 255 / 12%) !important;
+}
+
+.cc-table-profile-list > .filter-element > search > input:focus {
+    border-color: rgb(255 255 255 / 20%) !important;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+.cc-table-profile-list > .filter-element > search > .controls {
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 .cc-table-manager-profiles {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.25rem;
 
     flex: 1 1 0;
 
@@ -894,7 +980,7 @@
 .cc-table-manager-folder-profiles {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.25rem;
 }
 
 .cc-table-manager-folder-tree {
@@ -912,10 +998,10 @@
 .cc-table-manager-folder-header {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.4rem;
 
-    min-height: 2.5rem;
-    padding: 0.45rem 0.6rem;
+    min-height: 2rem;
+    padding: 0.22rem 0.4rem;
 
     background: rgb(255 255 255 / 4%);
     cursor: pointer;
@@ -955,9 +1041,9 @@
     display: inline-grid;
     place-items: center;
 
-    width: 1.8rem;
-    min-width: 1.8rem;
-    height: 1.8rem;
+    width: 1.45rem;
+    min-width: 1.45rem;
+    height: 1.45rem;
     padding: 0;
 
     border: 0;
@@ -973,10 +1059,10 @@
 .cc-table-manager-folder-body {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.25rem;
 
-    min-height: 0.6rem;
-    padding: 0.4rem;
+    min-height: 0.25rem;
+    padding: 0.25rem;
 }
 
 .cc-table-manager-folder-children {
@@ -1055,11 +1141,11 @@
         auto;
 
     align-items: start;
-    gap: 0.55rem;
+    gap: 0.4rem;
 
     flex: 0 0 auto;
 
-    padding: 0.42rem 0.65rem;
+    padding: 0.22rem 0.4rem;
 
     background: var(--dnd5e-background-card);
 
@@ -1105,30 +1191,22 @@
         auto;
 }
 
-.cc-table-manager-profile:hover {
-    background:
-        color-mix(
-            in srgb,
-            var(--dnd5e-background-card) 92%,
-            white 8%
-        );
-}
-
 .cc-table-manager-profile-info {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.15rem;
 
     min-width: 0;
 }
 
 .cc-table-manager-profile-info > strong {
-    font-size: 1.05rem;
+    font-size: 1rem;
+    line-height: 1.1;
 }
 
 .cc-table-manager-profile-info > span {
     color: var(--color-text-subtle);
-    font-size: 0.9rem;
+    font-size: 0.84rem;
 }
 
 
@@ -1139,7 +1217,7 @@
 
     flex: 0 0 auto;
 
-    padding: 0.15rem 0.45rem;
+    padding: 0.1rem 0.32rem;
 
     white-space: nowrap;
 
@@ -1149,6 +1227,7 @@
     border-radius: 999px;
 
     font-size: 0.8rem;
+    line-height: 1.2;
 }
 
 .cc-table-manager-profile-summary {
@@ -1160,7 +1239,7 @@
         auto
         auto;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
 
     grid-column: 1 / -1;
 
@@ -1348,26 +1427,26 @@
 .cc-table-content-list {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.35rem;
 
-    padding-top: 0.55rem;
+    padding-top: 0.35rem;
 }
 
 .cc-table-item-rules-list {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.25rem;
 
-    padding-top: 0.55rem;
+    padding-top: 0.35rem;
 }
 
 .cc-table-item-rule {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.6rem;
+    gap: 0.45rem;
     align-items: start;
 
-    padding: 0.55rem 0.65rem;
+    padding: 0.35rem 0.45rem;
 
     background: rgb(0 0 0 / 16%);
 
@@ -1453,13 +1532,17 @@
 .cc-table-manager-generate-button {
     align-self: center;
     width: auto;
+    min-height: 26px;
+    padding: 0.15rem 0.4rem;
+    font-size: 0.82rem;
+    text-transform: none;
     white-space: nowrap;
 }
 
 .cc-table-manager-primary-actions {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.2rem;
 
     align-self: center;
 }
@@ -1469,12 +1552,12 @@
     align-items: center;
     justify-content: center;
 
-    flex: 0 0 34px;
+    flex: 0 0 26px;
 
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
-    min-height: 34px;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    min-height: 26px;
 
     margin: 0;
     padding: 0;
@@ -1487,7 +1570,7 @@
     display: flex;
     flex-direction: column;
 
-    margin-top: 0.5rem;
+    margin-top: 0.3rem;
 
     background: rgb(0 0 0 / 16%);
 
@@ -1500,12 +1583,12 @@
 .cc-table-manager-filter-group {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
 
     min-width: 0;
-    min-height: 34px;
+    min-height: 28px;
 
-    padding: 0.4rem 0.55rem;
+    padding: 0.25rem 0.4rem;
 
     font-size: 0.9rem;
 }
@@ -1537,11 +1620,11 @@
     align-items: center;
     justify-content: center;
 
-    flex: 0 0 28px;
+    flex: 0 0 26px;
 
-    width: 28px;
-    height: 28px;
-    min-height: 28px;
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
 
     margin: 0;
     padding: 0;
@@ -1577,7 +1660,7 @@
 }
 
 .cc-table-manager-filter-group-card {
-    padding: 0.42rem 0.65rem;
+    padding: 0.22rem 0.4rem;
 }
 
 .cc-table-manager-filter-group-inspector {
@@ -1585,10 +1668,10 @@
 
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 0.3rem;
 
     margin-top: 0.15rem;
-    padding: 0.45rem 0 0;
+    padding: 0.3rem 0 0;
 
     border-top: 1px solid rgb(255 255 255 / 7%);
 }
@@ -1598,15 +1681,49 @@
     background: rgb(0 0 0 / 14%);
 }
 
+/* Table inspectors use the same nested-card level as category inspectors. */
+.cc-table-manager-content-inspector
+    > .cc-table-filter-detail-block {
+    background: rgb(0 0 0 / 14%);
+}
+
+/* The content editor adds a wrapper between the inspector and its section. */
+.cc-table-manager-content-inspector
+    > [data-cc-direct-content-editor]
+    > .cc-table-filter-detail-block {
+    background: rgb(0 0 0 / 14%);
+}
+
+/* The main table inspector uses inline spacing; compact it at its source. */
+.cc-table-manager-content-inspector {
+    gap: 0.4rem !important;
+    padding: 0.4rem 0 0.05rem !important;
+}
+
+.cc-table-manager-content-inspector [data-cc-direct-content-editor] {
+    gap: 0.35rem !important;
+}
+
+.cc-table-manager-content-inspector [data-cc-direct-source] > summary,
+.cc-table-manager-content-inspector [data-cc-direct-group-details] > summary {
+    gap: 0.4rem !important;
+    padding: 0.35rem 0.45rem !important;
+}
+
+.cc-table-manager-content-inspector [data-cc-direct-source] > div,
+.cc-table-manager-content-inspector [data-cc-direct-group-details] > div {
+    padding: 0 0.45rem 0.4rem !important;
+}
+
 .cc-table-manager-filter-group-inspector
     > .cc-table-filter-detail-block
     > summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem;
 
-    min-height: 32px;
+    min-height: 28px;
 
     cursor: pointer;
     list-style: none;
@@ -1628,7 +1745,7 @@
 }
 
 .cc-table-manager-filter-group-section {
-    padding-top: 0.4rem;
+    padding-top: 0.3rem;
 }
 
 .cc-table-manager-filter-group-section
@@ -1645,17 +1762,17 @@
 .cc-table-category-groups {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.25rem;
 }
 
 .cc-table-category-content {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.25rem;
 }
 
 .cc-table-category-content-section {
-    padding: 0.35rem 0.5rem;
+    padding: 0.25rem 0.4rem;
 
     background: rgb(0 0 0 / 12%);
     border-radius: 4px;
@@ -1663,11 +1780,11 @@
 
 .cc-table-category-content-section
     > .cc-table-manager-filter-group-section {
-    padding-top: 0.45rem;
+    padding-top: 0.3rem;
 }
 
 .cc-table-category-group {
-    padding: 0.2rem 0.45rem;
+    padding: 0.15rem 0.35rem;
 
     background: rgb(0 0 0 / 16%);
     border: 1px solid rgb(255 255 255 / 7%);
@@ -1678,9 +1795,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.4rem;
 
-    min-height: 30px;
+    min-height: 26px;
 
     cursor: pointer;
     list-style: none;
@@ -1715,21 +1832,21 @@
 .cc-table-category-group-body {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.35rem;
 
-    padding-top: 0.55rem;
+    padding-top: 0.35rem;
 }
 
 .cc-table-direct-object-preview {
     display: grid;
     gap: 0.2rem;
 
-    margin: 0.55rem 0 0;
+    margin: 0.35rem 0 0;
     padding: 0;
 }
 
 .cc-table-direct-object-preview > li {
-    padding: 0.35rem 0.5rem;
+    padding: 0.25rem 0.4rem;
 
     background: rgb(0 0 0 / 10%);
     border-radius: 4px;
@@ -1796,9 +1913,34 @@
 }
 
 .cc-table-manager-profile-menu-toggle {
-    width: auto;
+    display: inline-grid;
+    place-items: center;
 
-    white-space: nowrap;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+}
+
+/* Row actions are deliberately distinct from the table/category cards. */
+.cc-table-manager-generate-button,
+.cc-table-manager-quick-draw-button,
+.cc-table-manager-profile-menu-toggle,
+.cc-table-manager-folder-action,
+.cc-table-manager-filter-group-control {
+    background: rgb(0 0 0 / 26%);
+    border: 1px solid rgb(255 255 255 / 11%);
+    border-radius: 4px;
+}
+
+.cc-table-manager-generate-button:hover:not(:disabled),
+.cc-table-manager-quick-draw-button:hover:not(:disabled),
+.cc-table-manager-profile-menu-toggle:hover:not(:disabled),
+.cc-table-manager-folder-action:hover:not(:disabled),
+.cc-table-manager-filter-group-control:hover:not(:disabled) {
+    background: rgb(255 255 255 / 9%);
+    border-color: rgb(255 255 255 / 18%);
 }
 
 .cc-table-manager-profile-menu {

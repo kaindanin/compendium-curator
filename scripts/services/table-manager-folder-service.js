@@ -792,11 +792,15 @@ function installFolderTree(application, element) {
     if (!list)
         return;
 
-    application._ccCollapsedTableFolders ??= new Set();
-
     const storage =
         TableProfileStorageService.getStorage();
     const folders = storage.folders ?? {};
+    // Folder trees start collapsed for each manager session. Once a folder is
+    // opened manually, its state remains available across this application's
+    // subsequent renders.
+    application._ccCollapsedTableFolders ??= new Set(
+        Object.keys(folders)
+    );
     const profiles = Object.fromEntries(
         Object.entries(storage.profiles ?? {})
             .filter(([, profile]) =>
