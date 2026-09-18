@@ -2404,15 +2404,16 @@ function renderRangeEditor(source) {
 }
 
 function renderEditableSource(source) {
+    const flat = source.type === "all";
     return `
-        <details
+        <${flat ? "section" : "details"}
             data-cc-direct-source="${esc(source.key)}"
             style="
                 background:rgb(0 0 0 / 12%);
                 border-radius:5px;
             "
         >
-            <summary
+            <${flat ? "div" : "summary"}
                 style="
                     display:flex;
                     align-items:center;
@@ -2423,13 +2424,13 @@ function renderEditableSource(source) {
                 "
             >
                 <span style="min-width:0;flex:1 1 auto;">
-                    <i class="fas fa-chevron-down"></i>
-                    <i class="${esc(source.icon)}"></i>
+                    ${flat ? "" : `<i class="fas fa-chevron-down"></i>
+                    <i class="${esc(source.icon)}"></i>`}
                     ${source.kind
                         ? `<span class="hint">${esc(source.kind)}:</span>`
                         : ""
                     }
-                    ${esc(source.name)}
+                    ${flat ? "" : esc(source.name)}
                 </span>
                 <span class="hint">
                     ${source.entries.length}
@@ -2456,7 +2457,7 @@ function renderEditableSource(source) {
                     data-source-key="${esc(source.key)}"
                     style="width:68px;height:28px;text-align:right;"
                 >
-            </summary>
+            </${flat ? "div" : "summary"}>
             <div
                 style="
                     display:flex;
@@ -2545,7 +2546,7 @@ function renderEditableSource(source) {
                     }
                 </div>
             </div>
-        </details>
+        </${flat ? "section" : "details"}>
     `;
 }
 

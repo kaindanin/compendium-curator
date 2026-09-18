@@ -114,6 +114,17 @@
                 </summary>
                 <div class="cc-content-section-body">{{{inclusionsHtml}}}</div>
             </details>
+
+            <details class="cc-table-profile-editor-section" data-cc-category-content-key="exclusions" {{#if exclusionsOpen}}open{{/if}}>
+                <summary class="cc-table-section-summary">
+                    <span><i class="fas fa-chevron-down"></i> <i class="fas fa-ban"></i> {{localize "COMPENDIUM_CURATOR.ManualExclusions"}}</span>
+                    <strong data-cc-excluded-count>{{excludedCount}}</strong>
+                </summary>
+                <div class="cc-content-section-body">
+                    <p class="hint">{{localize "COMPENDIUM_CURATOR.CategoryExclusionsHint"}}</p>
+                    {{{exclusionsHtml}}}
+                </div>
+            </details>
         {{else}}
             <p class="hint">{{localize "COMPENDIUM_CURATOR.NoFilterGroups"}}</p>
         {{/if}}

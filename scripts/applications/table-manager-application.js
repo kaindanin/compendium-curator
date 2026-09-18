@@ -9,6 +9,7 @@ import { TableProfileService } from "../services/table-profile-service.js";
 import { StorageService } from "../services/storage-service.js";
 import { TableProfileGenerationService } from "../services/table-profile-generation-service.js";
 import { TableProfileDrawService } from "../services/table-profile-draw-service.js";
+import { validateDrawCount } from "../services/table-draw-formula-service.js";
 import {
     TableProfileBundlePreflightService
 } from "../services/table-profile-bundle-preflight-service.js";
@@ -26,6 +27,7 @@ import {
     profileHasPendingTableDependencies
 } from "../services/table-profile-recursive-generation-service.js";
 import {
+    getCategoryAllUuids,
     getCategoryManualIncludeUuids
 } from "../services/table-category-content-service.js";
 
@@ -2728,123 +2730,29 @@ export class TableManagerApplication
                     this._openFilterGroups.has(
                         filterGroup.id
                     );
-                const categoryUuids = new Set();
-                const rawCategoryGroups = Array.from(
-                    filterGroup.groups ?? []
-                ).map(group => {
-                    const groupKey =
-                        `${filterGroup.id}:${group.id}`;
-                    const groupOpen =
-                        this._openFilterGroupSections.has(
-                            groupKey
-                        );
-                    const manualIncludes = new Set(
-                        group.manualIncludes ?? []
-                    );
-                    const matchUuids = [
-                        ...new Set([
-                            ...(group.matches ?? []),
-                            ...manualIncludes
-                        ])
-                    ];
-
-                    for (const uuid of matchUuids)
-                        categoryUuids.add(uuid);
-
-                    return {
-                        group,
-                        groupOpen,
-                        manualIncludes,
-                        matchUuids
-                    };
-                });
-
-                const manualUuids = [
-                    ...new Set(
-                        filterGroup.manualIncludes ?? []
-                    )
-                ];
-
-                for (const uuid of manualUuids)
-                    categoryUuids.add(uuid);
-
-                const rawEntries =
-                    prepareDnd5eIndexedEntries(
-                        [...categoryUuids]
-                    ).filter(entry =>
-                        entry.available !== false
-                    );
-                const excludeZeroPrice =
-                    filterGroup?.itemRules
-                        ?.excludeZeroPrice === true;
-                const eligibleEntries =
-                    excludeZeroPrice
-                        ? rawEntries.filter(entry =>
-                            entry.documentName !== "Item" ||
-                            entry.hasPositivePrice
-                        )
-                        : rawEntries;
-                const eligibleUuids = new Set(
-                    eligibleEntries.map(entry =>
-                        entry.uuid
-                    )
+                const categoryGroups = Array.from(filterGroup.groups ?? []);
+                const manualUuids = getCategoryManualIncludeUuids(filterGroup);
+                const manualSet = new Set(manualUuids);
+                const hidden = new Set(StorageService.getHiddenUuids());
+                const rawEntries = prepareDnd5eIndexedEntries(
+                    getCategoryAllUuids(filterGroup)
+                ).filter(entry => entry.available !== false && !hidden.has(entry.uuid));
+                const excludeZeroPrice = filterGroup?.itemRules?.excludeZeroPrice === true;
+                const eligibleEntries = rawEntries.filter(entry =>
+                    !excludeZeroPrice || manualSet.has(entry.uuid) ||
+                    entry.documentName !== "Item" || entry.hasPositivePrice
                 );
-                const priceExcludedCount =
-                    rawEntries.length -
-                    eligibleEntries.length;
-                const categoryGroups =
-                    rawCategoryGroups.map(({
-                        group,
-                        groupOpen,
-                        manualIncludes,
-                        matchUuids
-                    }) => {
-                    const visibleUuids =
-                        matchUuids.filter(uuid =>
-                            eligibleUuids.has(uuid)
-                        );
-                    const displayFilters = groupOpen
-                        ? TableProfileService
-                            .getFilterDisplayGroups(
-                                this.browserApp,
-                                group.browser?.filters ?? {}
-                            )
-                        : [];
-                    const matches = groupOpen
-                        ? prepareDnd5eIndexedEntries(
-                            visibleUuids
-                        ).map(entry => ({
-                            ...entry,
-                            manuallyIncluded:
-                                manualIncludes.has(
-                                    entry.uuid
-                                )
-                        }))
-                        : [];
-
-                    return {
-                        id: group.id,
-                        name: group.name,
-                        matchCount: visibleUuids.length,
-                        detailsOpen: groupOpen,
-                        displayFilters,
-                        hasFilters:
-                            displayFilters.length > 0,
-                        matches,
-                        hasMatches:
-                            visibleUuids.length > 0
-                    };
-                });
-                const matchCount = eligibleUuids.size;
-                const manualObjects =
-                    prepareDnd5eIndexedEntries(
-                        manualUuids
-                    );
+                const matchCount = eligibleEntries.length;
+                const priceExcludedCount = rawEntries.length - matchCount;
+                const manualObjects = prepareDnd5eIndexedEntries(manualUuids);
 
                 return {
                     id: filterGroup.id,
                     name: filterGroup.name,
                     matchCount,
+                    finalObjects: eligibleEntries.slice(0, CONTENT_INSPECTOR_ENTRY_LIMIT),
+                    hasFinalObjects: matchCount > 0,
+                    finalObjectsTruncated: matchCount > CONTENT_INSPECTOR_ENTRY_LIMIT,
                     groupCount: categoryGroups.length,
                     groups: categoryGroups,
                     manualObjectCount:
@@ -3006,50 +2914,6 @@ export class TableManagerApplication
                         this._openContentInspectors.add(profileId);
                     else
                         this._openContentInspectors.delete(profileId);
-                }
-            );
-        }
-
-        for (
-            const handle
-            of this.element.querySelectorAll(
-                "[data-cc-rolltable-drag]"
-            )
-        ) {
-            handle.addEventListener(
-                "dragstart",
-                event => {
-                    const uuid = String(
-                        handle.dataset.tableUuid ??
-                        ""
-                    ).trim();
-                    const table = uuid &&
-                        typeof fromUuidSync === "function"
-                            ? fromUuidSync(uuid)
-                            : null;
-
-                    if (
-                        table?.documentName !==
-                            "RollTable" ||
-                        !event.dataTransfer
-                    ) {
-                        event.preventDefault();
-                        ui.notifications.warn(
-                            game.i18n.localize(
-                                "COMPENDIUM_CURATOR.GeneratedTableMissing"
-                            )
-                        );
-                        return;
-                    }
-
-                    event.dataTransfer.effectAllowed =
-                        "copy";
-                    event.dataTransfer.setData(
-                        "text/plain",
-                        JSON.stringify(
-                            table.toDragData()
-                        )
-                    );
                 }
             );
         }
@@ -5275,11 +5139,9 @@ export class TableManagerApplication
         );
 
         const input = document.createElement("input");
-        input.type = "number";
+        input.type = "text";
         input.name = "drawCount";
-        input.min = "1";
-        input.max = "100";
-        input.step = "1";
+        input.inputMode = "text";
         input.value = String(
             profile?.draw?.count ?? 1
         );
@@ -5289,6 +5151,11 @@ export class TableManagerApplication
         );
 
         field.append(label, input);
+        input.required = true;
+        const countHint = document.createElement("p");
+        countHint.className = "hint";
+        countHint.textContent = game.i18n.localize("COMPENDIUM_CURATOR.DrawCountHint");
+        field.append(countHint);
 
         const quantityField =
             document.createElement("div");
@@ -5460,6 +5327,35 @@ export class TableManagerApplication
                         )
                     },
                     content: form.innerHTML,
+                    render: (_event, dialog) => {
+                        const control = dialog.element.querySelector('[name="drawCount"]');
+                        const submit = dialog.element.querySelector('button[data-action="ok"]');
+                        const errorMessage = document.createElement("p");
+                        errorMessage.className = "hint";
+                        errorMessage.id = `${dialog.id}-draw-count-error`;
+                        errorMessage.setAttribute("role", "alert");
+                        control.setAttribute("aria-describedby", errorMessage.id);
+                        control.id = `${dialog.id}-draw-count`;
+                        control.parentElement.querySelector("label").htmlFor = control.id;
+                        control.parentElement.append(errorMessage);
+                        const validate = () => {
+                            try { validateDrawCount(control.value); control.setCustomValidity(""); }
+                            catch (error) { control.setCustomValidity(game.i18n.localize(error.message)); }
+                            control.setAttribute("aria-invalid", String(!control.validity.valid));
+                            errorMessage.textContent = control.validationMessage;
+                            errorMessage.hidden = control.validity.valid;
+                            submit.disabled = !control.validity.valid;
+                        };
+                        control.addEventListener("input", validate);
+                        // DialogV2 handles Enter itself, before normal form validation.
+                        dialog.element.addEventListener("keydown", event => {
+                            if (event.key !== "Enter" || control.validity.valid) return;
+                            event.preventDefault();
+                            event.stopImmediatePropagation();
+                            control.reportValidity();
+                        }, true);
+                        validate();
+                    },
                     ok: {
                         label: game.i18n.localize(
                             "COMPENDIUM_CURATOR.DrawResults"
@@ -5472,16 +5368,7 @@ export class TableManagerApplication
         if (!result)
             return;
 
-        const count = Math.min(
-            100,
-            Math.max(
-                1,
-                Number.parseInt(
-                    result.drawCount,
-                    10
-                ) || 1
-            )
-        );
+        const count = validateDrawCount(result.drawCount);
         const quantityMin = Math.min(
             100,
             Math.max(

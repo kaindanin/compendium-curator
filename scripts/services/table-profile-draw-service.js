@@ -1,4 +1,5 @@
 import { MODULE_ID } from "../settings.js";
+import { evaluateDrawCount } from "./table-draw-formula-service.js";
 
 function getResultWeight(result) {
     const weight = Number(result?.weight);
@@ -625,13 +626,7 @@ export class TableProfileDrawService {
             );
         }
 
-        const requestedCount = Math.min(
-            100,
-            Math.max(
-                1,
-                Number.parseInt(count, 10) || 1
-            )
-        );
+        const requestedCount = await evaluateDrawCount(count);
         const normalizedPriceMultiplier =
             Math.min(
                 10,

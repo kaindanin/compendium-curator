@@ -858,6 +858,7 @@ export class TableProfileGenerationService {
                     async transaction => {
                     const nodes = {};
                     const rootEntries = [];
+                    let flattenedWeightScale = 1;
                     const rootInternalPath =
                         profileInternalPath(profile);
 
@@ -874,7 +875,9 @@ export class TableProfileGenerationService {
                                     sourceIndex,
                                     source.name
                                 );
-                        const sourceInternalPath = [
+                        const flattenSource = source.key === "all" &&
+                            profile.contentLayout?.localMode === "flat";
+                        const sourceInternalPath = flattenSource ? rootInternalPath : [
                             ...rootInternalPath,
                             {
                                 key: sourceNodeId,
@@ -970,6 +973,18 @@ export class TableProfileGenerationService {
                             });
                         }
 
+                        if (flattenSource) {
+                            const total = sourceEntries.reduce((sum, entry) =>
+                                sum + normalizePositiveWeight(entry.weight), 0);
+                            flattenedWeightScale = total || 1;
+                            rootEntries.push(...sourceEntries.map(entry => ({
+                                ...entry,
+                                weight: normalizePositiveWeight(source.weight) *
+                                    normalizePositiveWeight(entry.weight) / flattenedWeightScale
+                            })));
+                            continue;
+                        }
+
                         const sourceTable =
                             await reconcileTable({
                                 profile,
@@ -1039,7 +1054,10 @@ export class TableProfileGenerationService {
                                     entry => entry.img
                                 )?.img ??
                                 "icons/svg/d20-grey.svg",
-                            entries: rootEntries,
+                            entries: rootEntries.map(entry => ({
+                                ...entry,
+                                weight: entry.weight * flattenedWeightScale
+                            })),
                             storedUuid:
                                 profile.generation
                                     ?.rootUuid ??

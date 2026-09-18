@@ -1,0 +1,174 @@
+import { InventoryFillService, INVENTORY_DEFAULT_SETTING, INVENTORY_PROFILES_CHANGED_HOOK, normalizeInventorySearch } from "../services/inventory-fill-service.js";
+import { MODULE_ID } from "../settings.js";
+
+const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
+const blank = () => ({ name: "", tables: [], tableSettings: {}, rolls: "1", quantity: "1", combine: true });
+
+/** Locks only content controls; native window controls must remain usable. */
+export function lockInventoryControls(element) {
+    const controls = Array.from(element?.querySelectorAll('.cc-inventory-body button:not([data-action="cancel"]), .cc-inventory-body input, .cc-inventory-body select') ?? []);
+    const previous = controls.map(control => control.disabled);
+    controls.forEach(control => control.disabled = true);
+    return () => controls.forEach((control, index) => control.disabled = previous[index]);
+}
+
+/** Central profile editor, also opened by Foundry's settings menu. No inventory writes. */
+export class InventoryFillApplication extends HandlebarsApplicationMixin(ApplicationV2) {
+    constructor(options = {}) {
+        super(options);
+        const profiles = InventoryFillService.profiles();
+        this.profileId = game.settings.get(MODULE_ID, INVENTORY_DEFAULT_SETTING) || Object.keys(profiles)[0] || "";
+        this.profile = profiles[this.profileId] ?? blank();
+        this.profile.tableSettings ??= {};
+        this.busy = false;
+        this.dirty = false;
+    }
+
+    static DEFAULT_OPTIONS = {
+        classes: ["dnd5e2", "cc-inventory-fill", "cc-inventory-profile-app"],
+        window: { title: "COMPENDIUM_CURATOR.InventoryManageProfiles" },
+        position: { width: 650, height: 650 },
+        actions: {
+            addTable: this.onAddTable, removeTable: this.onRemoveTable,
+            newProfile: this.onNewProfile, renameProfile: this.onRenameProfile,
+            saveProfile: this.onSaveProfile, duplicateProfile: this.onDuplicateProfile,
+            deleteProfile: this.onDeleteProfile
+        }
+    };
+    static PARTS = { body: { template: "modules/compendium-curator/templates/inventory-fill.hbs" } };
+
+    async _prepareContext(options) {
+        const context = await super._prepareContext(options);
+        const profiles = InventoryFillService.profiles();
+        const tableChoices = await InventoryFillService.tableChoices();
+        const names = new Map(tableChoices.groups.flatMap(group => group.tables.map(table => [table.uuid, table.name])));
+        const choices = Object.entries(profiles).map(([id, profile]) => ({ id, name: id === this.profileId ? this.profile.name : profile.name, selected: id === this.profileId }));
+        if (!this.profileId && this.profile.name) choices.unshift({ id: "", name: this.profile.name, selected: true });
+        return { ...context, profile: this.profile, profiles: choices,
+            tableGroups: tableChoices.groups, unavailablePacks: tableChoices.unavailable,
+            sources: this.profile.tables.map(uuid => ({ uuid, name: names.get(uuid) ?? uuid, unavailable: !names.has(uuid), ...this.profile.tableSettings[uuid] })),
+            isDefault: this.makeDefault ?? (Boolean(this.profileId) && game.settings.get(MODULE_ID, INVENTORY_DEFAULT_SETTING) === this.profileId),
+            hasProfile: Boolean(this.profileId), hasDraft: Boolean(this.profile.name), busy: this.busy, isGM: game.user.isGM };
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        this.element.querySelector('[name="profileId"]').addEventListener("change", async event => {
+            if (this.busy) return;
+            const id = event.target.value;
+            if (this.dirty && !await this.confirmDiscard()) { event.target.value = this.profileId; return; }
+            this.profileId = id;
+            this.profile = InventoryFillService.profiles()[id] ?? blank();
+            this.profile.tableSettings ??= {};
+            this.makeDefault = undefined;
+            this.dirty = false;
+            await this.render();
+        });
+        this.element.querySelector('[name="tableSearch"]')?.addEventListener("input", event => {
+            const search = normalizeInventorySearch(event.target.value);
+            for (const group of this.element.querySelectorAll('select[name="tableChoice"] optgroup')) {
+                let visible = false;
+                for (const option of group.children) {
+                    option.hidden = !normalizeInventorySearch(`${group.label} ${option.textContent}`).includes(search);
+                    visible ||= !option.hidden;
+                }
+                group.hidden = !visible;
+            }
+            const select = this.element.querySelector('[name="tableChoice"]');
+            select.selectedIndex = -1;
+        });
+        for (const element of this.element.querySelectorAll('[data-setting], [data-table-setting], [name="makeDefault"]')) {
+            element.addEventListener("input", () => { this.readSettings(); this.dirty = true; });
+        }
+    }
+
+    confirmDiscard() {
+        return DialogV2.confirm({ window: { title: localize("InventoryManageProfiles") }, content: `<p>${localize("InventoryDiscard")}</p>` });
+    }
+
+    readSettings() {
+        for (const element of this.element.querySelectorAll('[data-setting]'))
+            this.profile[element.name] = element.type === "checkbox" ? element.checked : element.value;
+        for (const element of this.element.querySelectorAll('[data-table-setting]')) {
+            this.profile.tableSettings[element.dataset.uuid] ??= {};
+            this.profile.tableSettings[element.dataset.uuid][element.dataset.tableSetting] = element.value;
+        }
+        const defaultControl = this.element.querySelector('[name="makeDefault"]');
+        if (defaultControl) this.makeDefault = defaultControl.checked;
+    }
+
+    async run(task) {
+        if (this.busy || !game.user.isGM) return;
+        this.readSettings();
+        this.busy = true;
+        const unlock = lockInventoryControls(this.element);
+        try { await task(); }
+        catch (error) { console.error("Compendium Curator | Inventory profiles", error); ui.notifications.error(game.i18n.localize(error.message)); }
+        finally { this.busy = false; unlock(); if (this.rendered) await this.render(); }
+    }
+
+    async askName() {
+        return DialogV2.prompt({ window: { title: localize("InventoryProfileName") }, rejectClose: false,
+            content: `<input name="profileName" type="text" aria-label="${localize("InventoryProfileName")}" autofocus required>`,
+            ok: { callback: (event, button, dialog) => dialog.element.querySelector('[name="profileName"]').value.trim() } });
+    }
+
+    static async onNewProfile() {
+        if (this.busy || (this.dirty && !await this.confirmDiscard())) return;
+        const name = await this.askName();
+        if (!name) return;
+        this.profile = { ...blank(), name }; this.profileId = ""; this.makeDefault = false; this.dirty = true;
+        await this.render();
+    }
+    static async onRenameProfile() {
+        if (this.busy) return;
+        const name = await this.askName();
+        if (name) { this.readSettings(); this.profile.name = name; this.dirty = true; await this.render(); }
+    }
+    static async onAddTable() {
+        if (this.busy) return;
+        this.readSettings();
+        const uuid = this.element.querySelector('[name="tableChoice"]').value;
+        if (!uuid) return;
+        if (!this.profile.tables.includes(uuid)) this.profile.tables.push(uuid);
+        this.dirty = true;
+        await this.render();
+    }
+    static async onRemoveTable(event, button) {
+        if (this.busy) return;
+        this.readSettings();
+        this.profile.tables = this.profile.tables.filter(uuid => uuid !== button.dataset.uuid);
+        delete this.profile.tableSettings[button.dataset.uuid];
+        this.dirty = true;
+        await this.render();
+    }
+    static async onSaveProfile() {
+        await this.run(async () => {
+            this.profileId = await InventoryFillService.saveProfile(this.profileId, this.profile);
+            if (this.makeDefault) await game.settings.set(MODULE_ID, INVENTORY_DEFAULT_SETTING, this.profileId);
+            else if (game.settings.get(MODULE_ID, INVENTORY_DEFAULT_SETTING) === this.profileId)
+                await game.settings.set(MODULE_ID, INVENTORY_DEFAULT_SETTING, "");
+            globalThis.Hooks?.callAll?.(INVENTORY_PROFILES_CHANGED_HOOK);
+            this.dirty = false;
+            ui.notifications.info(localize("InventoryProfileSaved"));
+        });
+    }
+    static async onDuplicateProfile() {
+        if (this.busy) return;
+        this.readSettings();
+        const name = await this.askName();
+        if (!name) return;
+        this.profileId = ""; this.profile.name = name; this.makeDefault = false; this.dirty = true;
+        await this.render();
+    }
+    static async onDeleteProfile() {
+        if (this.busy || !this.profileId) return;
+        if (!await DialogV2.confirm({ window: { title: localize("InventoryDeleteProfile") }, content: `<p>${localize("InventoryDeleteConfirm")}</p>` })) return;
+        await this.run(async () => {
+            await InventoryFillService.deleteProfile(this.profileId);
+            this.profileId = ""; this.profile = blank(); this.makeDefault = false; this.dirty = false;
+            globalThis.Hooks?.callAll?.(INVENTORY_PROFILES_CHANGED_HOOK);
+        });
+    }
+}

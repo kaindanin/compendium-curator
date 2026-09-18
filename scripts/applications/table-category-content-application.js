@@ -13,6 +13,9 @@ import {
 import {
     prepareDnd5eIndexedEntries
 } from "../ui/dnd5e-document-list.js";
+import {
+    categoryContentUuids
+} from "../services/table-content-workspace-service.js";
 
 const PREVIEW_LIMIT = 150;
 
@@ -32,6 +35,12 @@ function sortByName(entries) {
             { sensitivity: "base" }
         )
     );
+}
+
+function checked(control) {
+    return typeof control.checked === "boolean"
+        ? control.checked
+        : control.hasAttribute("checked");
 }
 
 /**
@@ -55,6 +64,7 @@ export class TableCategoryContentApplication
 
         this.categoryId = categoryId;
         this._expanded = new Set();
+        this._excluded = null;
         this._scrollPositions = new Map();
         this._saving = false;
     }
@@ -110,6 +120,8 @@ export class TableCategoryContentApplication
         context.categoryName = category.name;
         context.groupsOpen = this._expanded.has("groups");
         context.inclusionsOpen = this._expanded.has("inclusions");
+        context.exclusionsOpen = this._expanded.has("exclusions");
+        this._excluded ??= new Set(category.manualExcludes ?? []);
         context.groups = sortByName(category.groups ?? []).map(group => {
             const key = `group:${group.id}`;
             const open = this._expanded.has(key);
@@ -146,6 +158,28 @@ export class TableCategoryContentApplication
             "modules/compendium-curator/templates/table-profile-direct-objects.hbs",
             { ...context, embedded: true }
         );
+        context.excludedCount = this._excluded.size;
+
+        if (context.exclusionsOpen) {
+            const uuids = new Set(await categoryContentUuids(
+                this.browserApp,
+                { ...category, manualIncludes: this._selection.values() },
+                { applyManualExcludes: false }
+            ));
+            // Retain old exclusions in this editor even if their source no
+            // longer matches, so they can always be removed deliberately.
+            for (const uuid of this._excluded)
+                uuids.add(uuid);
+
+            const candidates = prepareDnd5eIndexedEntries(uuids).map(entry => ({
+                ...entry,
+                excluded: this._excluded.has(entry.uuid)
+            }));
+            context.exclusionsHtml = await foundry.applications.handlebars.renderTemplate(
+                "modules/compendium-curator/templates/table-profile-exclusions.hbs",
+                { embedded: true, candidates, hasCandidates: candidates.length > 0 }
+            );
+        }
 
         return context;
     }
@@ -165,7 +199,9 @@ export class TableCategoryContentApplication
                 else
                     this._expanded.delete(key);
 
-                if (details.open && !wasOpen && key.startsWith("group:"))
+                if (details.open && !wasOpen && (
+                    key.startsWith("group:") || key === "exclusions"
+                ))
                     void this.render({ force: true });
             });
         }
@@ -176,6 +212,26 @@ export class TableCategoryContentApplication
             // A button inside a summary must not toggle its disclosure, but the
             // click still has to bubble to ApplicationV2 for data-action.
             control.addEventListener("click", event => event.preventDefault());
+        }
+
+        for (const control of this.element.querySelectorAll(
+            ".cc-table-profile-exclusion-checkbox"
+        )) {
+            control.addEventListener("change", () => {
+                const uuid = control.dataset.uuid;
+                const excluded = checked(control);
+                if (excluded)
+                    this._excluded.add(uuid);
+                else
+                    this._excluded.delete(uuid);
+                control.closest(".cc-dnd5e-document-entry")?.classList.toggle(
+                    "cc-hidden-entry",
+                    excluded
+                );
+                const count = this.element.querySelector("[data-cc-excluded-count]");
+                if (count)
+                    count.textContent = this._excluded.size;
+            });
         }
 
         for (const element of this.element.querySelectorAll(
@@ -195,7 +251,7 @@ export class TableCategoryContentApplication
     static #onSelectAll(event) {
         event.preventDefault();
 
-        for (const candidate of this._browserCandidates ?? [])
+        for (const candidate of this._availableCandidates ?? [])
             this._selection?.select(candidate.uuid);
 
         void this.render({ force: true });
@@ -217,9 +273,12 @@ export class TableCategoryContentApplication
         target.disabled = true;
 
         try {
-            await TableProfileStorageService.setFilterGroupManualIncludes(
+            await TableProfileStorageService.setFilterGroupManualContent(
                 this.categoryId,
-                this._selection.values()
+                {
+                    inclusions: this._selection.values(),
+                    exclusions: this._excluded
+                }
             );
             await this._refreshManager();
             await this.close();

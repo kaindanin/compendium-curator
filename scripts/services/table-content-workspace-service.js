@@ -48,9 +48,15 @@ export async function saveTableContent(profileId, draft) {
 }
 
 /** Read-only category preview, using its own rules and persisted filter criteria. */
-export async function categoryContentUuids(browserApp, category) {
+export async function categoryContentUuids(
+    browserApp,
+    category,
+    { applyManualExcludes = true } = {}
+) {
     const preview = await TableProfileService.resolveLocalContentSources(browserApp, {
         filterGroups: [category], directUuids: [], manualExcludes: []
+    }, {
+        applyManualExcludes
     });
     return unique(preview.candidates.map(entry => entry.uuid));
 }

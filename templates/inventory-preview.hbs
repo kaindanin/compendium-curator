@@ -1,0 +1,54 @@
+<section class="cc-inventory-body cc-inventory-multi-preview {{#unless multiple}}cc-inventory-single-preview{{/unless}}">
+    <header class="cc-inventory-preview-global">
+        <div class="cc-inventory-destination">
+            {{#if multiple}}
+                {{localize "COMPENDIUM_CURATOR.InventoryAddingToMany" count=targetCount}}
+            {{else}}
+                {{localize "COMPENDIUM_CURATOR.InventoryAddingTo"}} {{#with destinations.[0]}}<a class="content-link" data-uuid="{{targetUuid}}" data-type="{{targetType}}" draggable="true"><i class="fas fa-box-open"></i> <strong>{{targetName}}</strong></a>{{/with}}
+            {{/if}}
+        </div>
+        <div class="cc-inventory-profile-toolbar">
+            <label for="{{rootId}}-profile">{{localize "COMPENDIUM_CURATOR.InventoryProfiles"}}</label>
+            <select id="{{rootId}}-profile" name="globalProfileId" {{#if busy}}disabled{{/if}} aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryProfiles'}}">
+                {{#each profiles}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+            {{#if isGM}}<button type="button" data-action="configure" title="{{localize 'COMPENDIUM_CURATOR.InventoryManageProfiles'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryManageProfiles'}}"><i class="fas fa-gear"></i></button>{{/if}}
+        </div>
+    </header>
+
+    <section class="cc-inventory-target-list">
+        {{#each destinations}}
+        <details class="cc-inventory-target">
+            <summary>
+                <span><i class="fas fa-chevron-right"></i> <a class="content-link" data-uuid="{{targetUuid}}" data-type="{{targetType}}" draggable="true"><i class="fas fa-box-open"></i> {{targetName}}</a></span>
+                <strong>{{count}}</strong>
+            </summary>
+            <div class="cc-inventory-target-body">
+                <div class="cc-inventory-profile-toolbar cc-inventory-target-toolbar">
+                    <label for="{{../rootId}}-{{@index}}-profile">{{localize "COMPENDIUM_CURATOR.InventoryProfiles"}}</label>
+                    <select id="{{../rootId}}-{{@index}}-profile" data-cc-target-profile="{{targetUuid}}" {{#if busy}}disabled{{/if}}>
+                        {{#each profiles}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                    </select>
+                    <button type="button" data-action="regenerateTarget" data-target-uuid="{{targetUuid}}" {{#if busy}}disabled{{/if}} title="{{localize 'COMPENDIUM_CURATOR.InventoryRegenerate'}}"><i class="fas fa-dice"></i></button>
+                    <button type="button" data-action="acceptTarget" data-target-uuid="{{targetUuid}}" {{#unless canAccept}}disabled{{/unless}} title="{{localize 'COMPENDIUM_CURATOR.InventoryAccept'}}"><i class="fas fa-check"></i></button>
+                </div>
+                {{#if error}}<p class="hint" role="status">{{error}}</p>{{/if}}
+                <section class="inventory-element cc-dnd5e-document-list cc-inventory-results">
+                    <section class="items-list browser-results"><div class="items-section card">
+                        <div class="items-header header"><h3 class="item-name">{{localize "DND5E.CompendiumBrowser.Column.Results"}}</h3><div class="item-header item-source">{{localize "DND5E.CompendiumBrowser.Column.Source"}}</div><div class="item-header cc-inventory-quantity">{{localize "COMPENDIUM_CURATOR.ModifiedFieldQuantity"}}</div><div class="item-header cc-inventory-item-actions" aria-hidden="true"></div></div>
+                        <ol class="item-list unlist cc-inventory-preview" aria-live="polite">
+                            {{#each entries}}<li class="item cc-dnd5e-document-entry" data-uuid="{{uuid}}"><div class="item-row"><div class="item-name rollable" role="button" tabindex="0" data-cc-open-document><img class="item-image gold-icon" loading="lazy" src="{{img}}" alt="" draggable="false"><div class="name name-stacked"><span class="title">{{name}}</span>{{#if subtitle}}<span class="subtitle">{{localize subtitle}}</span>{{/if}}</div></div><div class="item-detail item-source"><span class="condensed">{{source}}</span></div><div class="item-detail cc-inventory-quantity"><input class="cc-inventory-quantity-input" type="number" min="1" max="10000" step="1" value="{{quantity}}" data-cc-entry-quantity data-cc-target-uuid="{{../targetUuid}}" data-cc-entry-index="{{@index}}" aria-label="{{localize 'COMPENDIUM_CURATOR.ModifiedFieldQuantity'}}: {{name}}" {{#if ../busy}}disabled{{/if}}></div><div class="item-detail cc-inventory-item-actions"><button type="button" data-action="removeEntry" data-target-uuid="{{../targetUuid}}" data-entry-index="{{@index}}" title="{{localize 'COMPENDIUM_CURATOR.InventoryRemovePreviewEntry'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryRemovePreviewEntry'}}: {{name}}" {{#if ../busy}}disabled{{/if}}><i class="fas fa-xmark"></i></button></div></div></li>{{/each}}
+                        </ol>
+                    </div></section>
+                </section>
+            </div>
+        </details>
+        {{/each}}
+    </section>
+
+    <footer class="cc-inventory-preview-actions">
+        <button type="button" data-action="regenerate" {{#if busy}}disabled{{/if}}><i class="fas fa-dice"></i> {{localize "COMPENDIUM_CURATOR.InventoryRegenerateAll"}}</button>
+        <button type="button" data-action="accept" {{#unless canAccept}}disabled{{/unless}}><i class="fas fa-check"></i> {{localize "COMPENDIUM_CURATOR.InventoryAcceptAll"}}</button>
+        <button type="button" data-action="cancel"><i class="fas fa-xmark"></i> {{localize "COMPENDIUM_CURATOR.InventoryCancel"}}</button>
+    </footer>
+</section>

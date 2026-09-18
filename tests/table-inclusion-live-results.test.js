@@ -111,3 +111,24 @@ test("late results cannot overwrite a newer Browser filter snapshot", async t =>
     assert.deepEqual(await pending, ["Actor.goblin"]);
     assert.equal(app.renders, 1);
 });
+
+test("empty selections stay empty in live and persisted queries", async t => {
+    const { app, browser } = setup(t);
+    browser.state.types = new Set();
+    assert.deepEqual(await refresh(app), []);
+    assert.deepEqual(await TableProfileService.getBrowserCandidates(browser, {
+        documentClass: "Item", types: []
+    }), []);
+    browser.state.types = new Set(["physical"]);
+    assert.deepEqual(await refresh(app), [], "native tab marker is not an unrestricted query");
+});
+
+test("group drafts use native criteria even on tabs without type controls", async t => {
+    const { browser } = setup(t);
+    browser.state.additional = { source: { "phb-2024": 1 } };
+    const draft = await TableProfileService.createContentDraft(browser);
+    assert.deepEqual(draft.matches, ["Item.wizard", "Item.bard"]);
+    assert.deepEqual(draft.browser.filters.types, ["class"]);
+    assert.deepEqual(draft.browser.filters.additional, browser.state.additional);
+    assert.equal(draft.browser.filters.name, undefined, "ignores stale DOM search");
+});

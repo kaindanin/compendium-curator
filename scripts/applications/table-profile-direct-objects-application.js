@@ -317,6 +317,29 @@ export class TableProfileDirectObjectsApplication
         }
     }
 
+    async _providedInclusionUuids(target) {
+        const excludedUuids = new Set(
+            this.targetType === "category"
+                ? target?.manualExcludes ?? []
+                : []
+        );
+        const categories = TableProfileStorageService.getFilterGroups();
+        const filterGroups = this.targetType === "category"
+            ? [target]
+            : Array.from(this._categoryIds ?? target.filterGroupIds ?? [])
+                .map(id => categories[id]).filter(Boolean);
+        if (!filterGroups.length) return excludedUuids;
+        const resolved = await TableProfileService.resolveLocalContentSources(
+            this.browserApp,
+            { filterGroups, directUuids: [], manualExcludes: [] },
+            { applyManualIncludes: this.targetType !== "category" }
+        );
+        for (const candidate of resolved.candidates) {
+            excludedUuids.add(candidate.uuid);
+        }
+        return excludedUuids;
+    }
+
     async _prepareContext(options) {
         const context = await super
             ._prepareContext(options);
@@ -343,10 +366,12 @@ export class TableProfileDirectObjectsApplication
                     : target.directUuids ?? []
             );
 
+        const providedUuids = await this._providedInclusionUuids(target);
         const availableCandidates =
             this._selection.available(
                 this._browserCandidates
-            );
+            ).filter(candidate => !providedUuids.has(candidate.uuid));
+        this._availableCandidates = availableCandidates;
         const availableUuids = availableCandidates
             .map(candidate => candidate.uuid)
             .filter(Boolean);
@@ -476,7 +501,7 @@ export class TableProfileDirectObjectsApplication
 
     static #onSelectAll() {
         this._selection?.selectAll(
-            this._browserCandidates
+            this._availableCandidates ?? []
         );
         void this.render({ force: true });
     }

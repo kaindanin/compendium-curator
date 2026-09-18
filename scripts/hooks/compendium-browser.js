@@ -3687,13 +3687,6 @@ function createHiddenFilter(app) {
             </span>
         `;
 
-        const firstBoolean = filters.querySelector(
-            ".filter.filter-boolean"
-        );
-
-        const list = firstBoolean?.parentElement ?? filters;
-        list.appendChild(filter);
-
         filter.querySelector("filter-state")
             .addEventListener("change", event => {
 
@@ -3722,6 +3715,12 @@ function createHiddenFilter(app) {
             });
 
     }
+
+    // Filters are rebuilt independently when the selected document types change.
+    // Anchor to the native source block, including tabs with no boolean filters.
+    const source = filters.querySelector('[data-filter-id="source"]');
+    if (source) source.before(filter);
+    else filters.appendChild(filter);
 
     refreshHiddenFilter(app);
 

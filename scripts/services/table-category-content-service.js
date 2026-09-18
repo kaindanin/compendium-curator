@@ -11,15 +11,17 @@ function normalizeUuids(values) {
 }
 
 export function getCategoryManualIncludeUuids(
-    category
+    category,
+    { applyManualExcludes = true } = {}
 ) {
+    const excluded = new Set(applyManualExcludes ? category?.manualExcludes ?? [] : []);
     return normalizeUuids([
         ...(category?.manualIncludes ?? []),
         ...Array.from(category?.groups ?? [])
             .flatMap(group =>
                 group?.manualIncludes ?? []
             )
-    ]);
+    ]).filter(uuid => !excluded.has(uuid));
 }
 
 export function getCategoryAutomaticMatchUuids(
@@ -37,9 +39,10 @@ export function getCategoryAutomaticMatchUuids(
         )
         : category?.matches ?? [];
 
+    const excluded = new Set(category?.manualExcludes ?? []);
     return normalizeUuids(matches)
         .filter(uuid =>
-            !manualUuids.has(uuid)
+            !manualUuids.has(uuid) && !excluded.has(uuid)
         );
 }
 

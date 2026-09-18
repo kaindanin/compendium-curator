@@ -5,6 +5,7 @@ import {
 import {
     getCategoryAllUuids
 } from "./table-category-content-service.js";
+import { normalizeDrawCount } from "./table-draw-formula-service.js";
 
 const TABLE_PROFILE_BUNDLE_TYPE =
     "compendium-curator-table-profile-bundle";
@@ -83,6 +84,11 @@ function getImportedObjectAvailability(
                 const uuid
                 of filterGroup?.manualIncludes ?? []
             ) {
+                if (uuid)
+                    referenced.add(uuid);
+            }
+
+            for (const uuid of filterGroup?.manualExcludes ?? []) {
                 if (uuid)
                     referenced.add(uuid);
             }
@@ -1384,13 +1390,7 @@ export class TableProfileStorageService {
             );
         const defaultCount =
             isShopGrouping ? 10 : 1;
-        const count = Math.min(
-            100,
-            this.#normalizePositiveInteger(
-                source.count,
-                defaultCount
-            )
-        );
+        const count = normalizeDrawCount(source.count, defaultCount);
         const priceAdjustment = Math.min(
             1000,
             this.#normalizePositiveNumber(
@@ -1515,6 +1515,12 @@ export class TableProfileStorageService {
                 Array.isArray(filterGroup?.groups)
                     ? this.#normalizeMatches(
                         filterGroup.manualIncludes
+                    )
+                    : [],
+            manualExcludes:
+                Array.isArray(filterGroup?.groups)
+                    ? this.#normalizeMatches(
+                        filterGroup.manualExcludes
                     )
                     : [],
             itemRules:
@@ -1930,6 +1936,12 @@ export class TableProfileStorageService {
                             sourceGroup.manualIncludes
                         )
                         : [],
+                manualExcludes:
+                    Array.isArray(sourceGroup?.groups)
+                        ? this.#normalizeMatches(
+                            sourceGroup.manualExcludes
+                        )
+                        : [],
                 itemRules:
                     this.#normalizeItemRulesValue(
                         sourceGroup?.itemRules
@@ -2042,6 +2054,10 @@ export class TableProfileStorageService {
                         manualIncludes:
                             this.#normalizeMatches(
                                 sourceGroup.manualIncludes
+                            ),
+                        manualExcludes:
+                            this.#normalizeMatches(
+                                sourceGroup.manualExcludes
                             ),
                         itemRules:
                             this.#normalizeItemRulesValue(
@@ -2852,6 +2868,29 @@ export class TableProfileStorageService {
         filterGroupId,
         uuids
     ) {
+        const current = this.getFilterGroup(filterGroupId);
+        return this.setFilterGroupManualContent(filterGroupId, {
+            inclusions: uuids,
+            exclusions: current?.manualExcludes ?? []
+        });
+    }
+
+    static async setFilterGroupManualExcludes(
+        filterGroupId,
+        uuids
+    ) {
+        const current = this.getFilterGroup(filterGroupId);
+        return this.setFilterGroupManualContent(filterGroupId, {
+            inclusions: current?.manualIncludes ?? [],
+            exclusions: uuids
+        });
+    }
+
+    /** Persist both manual category lists in one revision/update. */
+    static async setFilterGroupManualContent(
+        filterGroupId,
+        { inclusions = [], exclusions = [] } = {}
+    ) {
         const storage =
             foundry.utils.deepClone(
                 this.getStorage()
@@ -2866,25 +2905,27 @@ export class TableProfileStorageService {
             );
         }
 
-        const normalized =
-            this.#normalizeMatches(uuids);
-
-        const previous =
-            this.#normalizeMatches(
-                filterGroup.manualIncludes
-            );
+        const normalizedIncludes = this.#normalizeMatches(inclusions);
+        const normalizedExcludes = this.#normalizeMatches(exclusions);
+        const previousIncludes = this.#normalizeMatches(filterGroup.manualIncludes);
+        const previousExcludes = this.#normalizeMatches(filterGroup.manualExcludes);
 
         const changed =
-            previous.length !== normalized.length ||
-            previous.some(
+            previousIncludes.length !== normalizedIncludes.length ||
+            previousIncludes.some(
                 (uuid, index) =>
-                    uuid !== normalized[index]
+                    uuid !== normalizedIncludes[index]
+            ) ||
+            previousExcludes.length !== normalizedExcludes.length ||
+            previousExcludes.some(
+                (uuid, index) => uuid !== normalizedExcludes[index]
             );
 
         if (!changed)
             return filterGroup;
 
-        filterGroup.manualIncludes = normalized;
+        filterGroup.manualIncludes = normalizedIncludes;
+        filterGroup.manualExcludes = normalizedExcludes;
         filterGroup.revision =
             Number(filterGroup.revision ?? 1) + 1;
 

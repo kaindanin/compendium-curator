@@ -259,187 +259,11 @@ function compactBrowserFilters(filters) {
 
 }
 
-function captureEffectiveBrowserFilters(
-    app
-) {
-
-    if (!app?.currentFilters)
-        return {};
-
-
-    /*
-     * Partimos del estado general para
-     * conservar documentClass, arbitrary,
-     * etc.
-     */
-    const filters =
-        serializeValue(
-            app.currentFilters
-        );
-
-
-    /*
-     * TIPOS
-     *
-     * No usamos currentFilters.types porque
-     * D&D5e puede conservar pseudo-tipos como
-     * "physical" o tipos anteriores.
-     *
-     * Solo guardamos los checkboxes reales
-     * que están seleccionados ahora.
-     */
-    filters.types =
-        Array.from(
-            app.element
-                ?.querySelectorAll(
-                    `
-                    [data-application-part="types"]
-                    dnd5e-checkbox[data-action="setType"][value]
-                    `
-                ) ??
-            []
-        )
-            .filter(
-                control =>
-                    control.checked
-            )
-            .map(
-                control =>
-                    control.defaultValue ??
-                    control.getAttribute(
-                        "value"
-                    )
-            )
-            .filter(Boolean);
-
-
-    /*
-     * ADDITIONAL
-     *
-     * Eliminamos completamente lo que
-     * arrastra currentFilters y lo
-     * reconstruimos usando únicamente
-     * los controles que existen AHORA
-     * en el Browser.
-     */
-    delete filters.additional;
-
-
-    const controls =
-        app.element
-            ?.querySelectorAll(
-                '[name^="additional."]'
-            ) ??
-        [];
-
-
-    for (
-        const control
-        of controls
-    ) {
-
-        const name =
-            control.getAttribute(
-                "name"
-            );
-
-        if (!name)
-            continue;
-
-
-        let value;
-
-
-        /*
-         * Filtros ternarios:
-         * -1 / 0 / 1
-         */
-        if (
-            control.tagName ===
-            "FILTER-STATE"
-        ) {
-
-            value =
-                Number(
-                    control.value ?? 0
-                );
-
-
-            if (
-                value !== 1 &&
-                value !== -1
-            ) {
-                continue;
-            }
-
-        } else {
-
-            /*
-             * Rangos y demás inputs.
-             */
-            value =
-                control.value;
-
-
-            if (
-                value === undefined ||
-                value === null ||
-                value === ""
-            ) {
-                continue;
-            }
-
-        }
-
-
-        foundry.utils.setProperty(
-            filters,
-            name,
-            value
-        );
-
-    }
-
-
-    /*
-     * Búsqueda por nombre.
-     *
-     * Usamos también el input real para no
-     * depender del debounce interno de D&D5e.
-     */
-    const searchInput =
-        app.element
-            ?.querySelector(
-                'search > input[name="name"]'
-            );
-
-
-    if (searchInput) {
-
-        const name =
-            String(
-                searchInput.value ?? ""
-            );
-
-
-        if (name) {
-
-            filters.name =
-                name;
-
-        } else {
-
-            delete filters.name;
-
-        }
-
-    }
-
-
-    return compactBrowserFilters(
-        filters
-    );
-
+function captureEffectiveBrowserFilters(app) {
+    // D&D5e's merged snapshot includes locked criteria, tab pseudo-types and
+    // normalized source slugs. DOM controls can be stale after partial renders,
+    // and single-type tabs intentionally have no type checkboxes.
+    return compactBrowserFilters(serializeValue(app?.currentFilters ?? {}));
 }
 
 function localizeBrowserLabel(value) {
@@ -1735,10 +1559,9 @@ export class TableProfileService {
             });
         }
 
-        if (currentFilters.types.size) {
-            const typeLabels = [
-                ...currentFilters.types
-            ].map(type =>
+        const displayTypes = [...currentFilters.types].filter(type => type !== "physical");
+        if (displayTypes.length) {
+            const typeLabels = displayTypes.map(type =>
                 localizeBrowserLabel(
                     config.typeLabels?.[type] ??
                     type
@@ -2155,8 +1978,14 @@ export class TableProfileService {
             const manualIncludeUuids = new Set(
                 applyManualIncludes
                     ? getCategoryManualIncludeUuids(
-                        filterGroup
+                        filterGroup,
+                        { applyManualExcludes }
                     )
+                    : []
+            );
+            const manualExcludeUuids = new Set(
+                applyManualExcludes
+                    ? filterGroup?.manualExcludes ?? []
                     : []
             );
             /*
@@ -2257,6 +2086,11 @@ export class TableProfileService {
                 const [uuid, candidate]
                 of groupCandidates
             ) {
+                if (manualExcludeUuids.has(uuid)) {
+                    groupCandidates.delete(uuid);
+                    continue;
+                }
+
                 if (
                     !manualIncludeUuids.has(uuid) &&
                     !candidatePassesItemRules(
@@ -3103,6 +2937,11 @@ export class TableProfileService {
                 : new Set(
                     storedTypes ?? []
                 );
+
+        // Native fetch treats an empty set as unrestricted, while the Browser
+        // treats an explicitly empty type selection as no results.
+        if (storedTypes != null && currentFilters.types.size === 0)
+            return [];
 
         const documentClassName =
             currentFilters.documentClass ??

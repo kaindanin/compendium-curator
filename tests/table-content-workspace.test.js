@@ -177,6 +177,8 @@ test("workspace templates keep section order, shared lists, and non-editable sou
     const manager = readFileSync(new URL("table-manager.hbs", root), "utf8");
     assert.doesNotMatch(manager, /data-action="profileInclusions"|data-action="manualExclusions"/);
     assert.match(manager, /data-action="manageCategoryContent"/, "categories use their own Content workspace");
+    assert.match(manager, /#each finalObjects/);
+    assert.doesNotMatch(manager, /data-filter-group-section="groups"|data-filter-group-section="inclusions"/);
     assert.doesNotMatch(manager, /data-action="filterGroupInclusions"|data-action="createCategoryFilterGroup"|data-action="editCategoryFilterGroup"/, "category controls only edit through Content");
     const categoryWorkspace = readFileSync(new URL("table-category-content.hbs", root), "utf8");
     const categoryKeys = [...categoryWorkspace.matchAll(/data-cc-category-content-key="(groups|inclusions)"/g)].map(m => m[1]);
@@ -193,4 +195,68 @@ test("workspace templates keep section order, shared lists, and non-editable sou
     assert.doesNotMatch(categoryApplication, /control\.addEventListener\("click", event =>\s*event\.stopPropagation\(\)/, "summary actions cannot be stopped before ApplicationV2 dispatch");
     const linked = readFileSync(new URL("../scripts/services/table-manager-linked-table-expanded-preview-service.js", import.meta.url), "utf8");
     assert.match(linked, /"\[data-cc-manage-content\]"/, "cloned linked-table previews must remove the new pencil");
+});
+
+test("table inclusion candidates omit selected categories but keep the manual draft", async t => {
+    const state = setup(t);
+    globalThis.fromUuid = async uuid => fromUuidSync(uuid);
+    state.storage.filterGroups.first.matches = ["Item.provided"];
+    const app = new TableManagerContentApplication({ browserApp: {} }, "parent");
+    app._browserCandidates = ["Item.provided", "Item.original", "Item.new"].map(uuid => ({ uuid }));
+    let context = await app._prepareContext({});
+    assert.deepEqual(context.candidates.map(e => e.uuid), ["Item.new"]);
+    assert.deepEqual(app._selection.values(), ["Item.original"]);
+    app._categoryIds.clear();
+    context = await app._prepareContext({});
+    assert.deepEqual(context.candidates.map(e => e.uuid), ["Item.new", "Item.provided"]);
+    assert.equal(state.writes, 0);
+    await app.close();
+});
+
+test("empty Browser results are distinct from results already included", async t => {
+    setup(t);
+    const app = new TableManagerContentApplication({ browserApp: {} }, "parent");
+    app._browserSnapshotReady = true;
+    app._browserLoading = false;
+    app._browserCandidates = [{ uuid: "Item.original" }];
+    let context = await app._prepareContext({});
+    assert.equal(context.allBrowserMatchesIncluded, true);
+    app._browserCandidates = [];
+    context = await app._prepareContext({});
+    assert.equal(context.hasBrowserMatches, false);
+    assert.equal(context.allBrowserMatchesIncluded, false);
+    assert.equal(context.candidateCount, 0);
+    assert.equal(context.selectedCount, 1, "zero matches do not discard the draft");
+    await app.close();
+});
+
+test("displayed filter types omit native pseudo-types without changing saved criteria", t => {
+    setup(t);
+    game.i18n.has = () => false;
+    CONFIG.DND5E = { sourceBooks: {} };
+    const filters = { documentClass: "Item", types: new Set(["physical", "loot"]) };
+    const before = structuredClone(filters);
+    const groups = TableProfileService.getFilterDisplayGroups({}, filters);
+    assert.equal(groups.find(group => group.key === "types").value, "Loot");
+    assert.deepEqual(filters, before);
+    assert.equal(TableProfileService.getFilterDisplayGroups({}, { types: ["physical"] }).some(group => group.key === "types"), false);
+});
+
+test("category inclusion candidates omit filter matches and manual exclusions while retaining the draft", async t => {
+    const state = setup(t);
+    globalThis.fromUuid = async uuid => fromUuidSync(uuid);
+    const category = state.storage.filterGroups.first;
+    category.matches = ["Item.provided"];
+    category.manualIncludes = ["Item.original", "Item.excluded"];
+    category.manualExcludes = ["Item.excluded"];
+    t.mock.method(TableProfileStorageService, "getFilterGroup", () => category);
+    const { TableProfileDirectObjectsApplication } = await import("../scripts/applications/table-profile-direct-objects-application.js");
+    const app = new TableProfileDirectObjectsApplication({}, {}, "first", { targetType: "category" });
+    app.render = () => {};
+    app._browserCandidates = ["Item.provided", "Item.original", "Item.excluded", "Item.new"].map(uuid => ({ uuid }));
+    const context = await app._prepareContext({});
+    assert.deepEqual(context.candidates.map(e => e.uuid), ["Item.new"]);
+    TableProfileDirectObjectsApplication.DEFAULT_OPTIONS.actions.selectAll.call(app, { preventDefault() {} });
+    assert.deepEqual(app._selection.values(), ["Item.excluded", "Item.new", "Item.original"]);
+    await app.close();
 });

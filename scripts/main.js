@@ -1,4 +1,5 @@
 import { debug } from "./debug.js";
+import { registerInventoryFill } from "./hooks/inventory-fill.js";
 import { registerSettings } from "./settings.js";
 import {
     TableDefaultsApplication
@@ -69,6 +70,7 @@ Hooks.once("init", () => {
         tableDefaultsMenuType: TableDefaultsApplication
     });
     registerCompendiumBrowserHooks();
+    registerInventoryFill();
     registerItemPilesIntegration();
     registerTableManagerSynchronization();
     registerTableManagerConfigurationControls();

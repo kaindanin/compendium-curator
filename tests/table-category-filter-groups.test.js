@@ -111,6 +111,7 @@ test("migrates each legacy category into one deterministic group", async () => {
     assert.deepEqual(category.groups[0].matches, [
         "Compendium.test.items.Item.a"
     ]);
+    assert.deepEqual(category.manualExcludes, []);
     assert.equal(
         category.itemRules.excludeZeroPrice,
         false
@@ -216,6 +217,19 @@ test("stores category item rules and invalidates linked tables", async () => {
         TableProfileStorageService
             .getProfiles().shop.revision > before
     );
+});
+
+test("persists category inclusions and exclusions in one content update", async () => {
+    const before = TableProfileStorageService.getProfiles().shop.revision;
+    await TableProfileStorageService.setFilterGroupManualContent("magic", {
+        inclusions: ["Compendium.test.items.Item.b", "Compendium.test.items.Item.b"],
+        exclusions: ["Compendium.test.items.Item.a", "Compendium.test.items.Item.a"]
+    });
+
+    const category = TableProfileStorageService.getFilterGroup("magic");
+    assert.deepEqual(category.manualIncludes, ["Compendium.test.items.Item.b"]);
+    assert.deepEqual(category.manualExcludes, ["Compendium.test.items.Item.a"]);
+    assert.equal(TableProfileStorageService.getProfiles().shop.revision, before + 1);
 });
 
 test("renaming a generated table invalidates its generation revision", async () => {
@@ -346,6 +360,7 @@ test("combines groups with OR and deduplicates categories by UUID", async () => 
                     id: "one",
                     name: "Primera",
                     manualIncludes: [documents.d.uuid],
+                    manualExcludes: [documents.b.uuid],
                     groups: [{
                         browser: {
                             filters: { marker: "first" }
@@ -369,10 +384,10 @@ test("combines groups with OR and deduplicates categories by UUID", async () => 
 
         assert.deepEqual(
             preview.groups.map(group => group.count),
-            [4, 1]
+            [3, 1]
         );
-        assert.equal(preview.totalMatches, 5);
-        assert.equal(preview.uniqueCount, 4);
+        assert.equal(preview.totalMatches, 4);
+        assert.equal(preview.uniqueCount, 3);
         assert.equal(preview.duplicateEntriesRemoved, 1);
         assert.equal(preview.overlappingObjects, 1);
     }

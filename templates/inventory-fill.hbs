@@ -1,0 +1,46 @@
+<section class="cc-inventory-body">
+<fieldset class="cc-inventory-profile">
+    <legend>{{localize "COMPENDIUM_CURATOR.InventoryProfiles"}}</legend>
+    <div class="cc-inventory-profile-toolbar">
+        <select name="profileId" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryProfiles'}}">
+            {{#unless hasDraft}}<option value="">—</option>{{/unless}}
+            {{#each profiles}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <button type="button" data-action="newProfile" title="{{localize 'COMPENDIUM_CURATOR.InventoryNewProfile'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryNewProfile'}}"><i class="fas fa-plus"></i></button>
+        <button type="button" data-action="renameProfile" {{#unless hasDraft}}disabled{{/unless}} title="{{localize 'COMPENDIUM_CURATOR.InventoryRename'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryRename'}}"><i class="fas fa-pen"></i></button>
+        <button type="button" data-action="duplicateProfile" {{#unless hasDraft}}disabled{{/unless}} title="{{localize 'COMPENDIUM_CURATOR.InventoryDuplicateProfile'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryDuplicateProfile'}}"><i class="fas fa-copy"></i></button>
+        <button type="button" data-action="deleteProfile" {{#unless hasProfile}}disabled{{/unless}} title="{{localize 'COMPENDIUM_CURATOR.InventoryDeleteProfile'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryDeleteProfile'}}"><i class="fas fa-trash"></i></button>
+    </div>
+    {{#if hasDraft}}
+    <div class="cc-inventory-profile-settings">
+    <label><input type="checkbox" name="makeDefault" {{checked isDefault}}> {{localize "COMPENDIUM_CURATOR.InventoryUseDefault"}}</label>
+    <fieldset><legend>{{localize "COMPENDIUM_CURATOR.InventoryGeneral"}}</legend>
+        <div class="cc-inventory-formulas">
+            <label>{{localize "COMPENDIUM_CURATOR.InventoryRolls"}}<input name="rolls" data-setting value="{{profile.rolls}}"></label>
+            <label>{{localize "COMPENDIUM_CURATOR.InventoryQuantity"}}<input name="quantity" data-setting value="{{profile.quantity}}"></label>
+        </div>
+        <label><input type="checkbox" name="combine" data-setting {{checked profile.combine}}> {{localize "COMPENDIUM_CURATOR.InventoryCombine"}}</label>
+    </fieldset>
+    <fieldset><legend>{{localize "COMPENDIUM_CURATOR.InventoryTables"}}</legend>
+        <details class="cc-inventory-table-picker"><summary>{{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</summary>
+            <input type="search" name="tableSearch" placeholder="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}">
+            <select name="tableChoice" size="7" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryTables'}}">
+                {{#each tableGroups}}<optgroup label="{{name}}">{{#each tables}}<option value="{{uuid}}">{{name}}</option>{{/each}}</optgroup>{{/each}}
+            </select>
+            <button type="button" data-action="addTable"><i class="fas fa-plus"></i> {{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</button>
+        </details>
+        {{#if unavailablePacks}}<p role="status">{{localize "COMPENDIUM_CURATOR.InventoryUnavailablePacks"}}: {{unavailablePacks}}</p>{{/if}}
+        {{#each sources}}<div class="cc-inventory-source">
+            <div class="cc-inventory-row"><strong>{{name}}</strong><button type="button" data-action="removeTable" data-uuid="{{uuid}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryRemoveTable'}}"><i class="fas fa-xmark"></i></button></div>
+            {{#if unavailable}}<p role="status" class="hint"><i class="fas fa-triangle-exclamation"></i> {{localize "COMPENDIUM_CURATOR.InventorySourceUnavailable" source=uuid}}</p>{{/if}}
+            <div class="cc-inventory-formulas">
+                <label>{{localize "COMPENDIUM_CURATOR.InventoryRolls"}}<input data-table-setting="rolls" data-uuid="{{uuid}}" value="{{rolls}}" placeholder="{{localize 'COMPENDIUM_CURATOR.InventoryInherit'}} ({{../profile.rolls}})"></label>
+                <label>{{localize "COMPENDIUM_CURATOR.InventoryQuantity"}}<input data-table-setting="quantity" data-uuid="{{uuid}}" value="{{quantity}}" placeholder="{{localize 'COMPENDIUM_CURATOR.InventoryInherit'}} ({{../profile.quantity}})"></label>
+            </div>
+        </div>{{/each}}
+    </fieldset>
+    </div>
+    <footer class="cc-inventory-preview-actions"><button type="button" data-action="saveProfile" {{#if busy}}disabled{{/if}}><i class="fas fa-save"></i> {{localize "COMPENDIUM_CURATOR.InventorySaveProfile"}}</button></footer>
+    {{/if}}
+</fieldset>
+</section>
