@@ -119,7 +119,11 @@ finally {
 
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archivePath).Hash.ToLowerInvariant()
 
-Set-Content -LiteralPath $checksumPath -Value "$hash  compendium-curator.zip" -Encoding utf8NoBOM
+[System.IO.File]::WriteAllText(
+    $checksumPath,
+    "$hash  compendium-curator.zip`n",
+    [System.Text.UTF8Encoding]::new($false)
+)
 
 Write-Output "Built Compendium Curator $($module.version)"
 Write-Output "Archive: $archivePath"

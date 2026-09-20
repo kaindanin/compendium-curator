@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 0.6.0
+
+### New
+
+- Added reusable inventory-filling profiles for Actors, selected scene tokens, Item Piles containers and D&D5e container Items.
+- Added world and compendium RollTables as inventory sources, with per-table roll and quantity formulas, live previews, editable quantities and individual removal controls.
+- Added independent previews and actions for every selected destination, plus global regenerate and apply controls.
+- Added persistent source filters to inventory profiles so the RollTable picker can be limited to selected compendiums.
+- Added Category exclusions and a unified Category content editor for filter groups, inclusions and exclusions.
+- Added configurable grouping for flat table content without introducing a redundant generated “All” subtable.
+
+### Improvements
+
+- Reworked Table and Category content management around compact, consistent disclosures and final-content previews.
+- Kept inventory profile selectors synchronized while their configuration window is open.
+- Added simple bounded dice formulas to table draws and inventory quantities.
+- Improved object-count wording, bilingual coverage and validation of Spanish and English translation placeholders.
+- Reduced repeated compendium lookups while resolving overrides, previews and generated-folder occupancy.
+
+### Reliability
+
+- Strengthened table-generation rollback so flags and TableResult identifiers are restored exactly after a failure.
+- Prevented partial multi-destination inventory failures from duplicating successful writes when retried.
+- Hardened profile and manager imports against inherited or invalid object relations before any setting is written.
+- Added destination, transaction, inventory, override-projection, import-validation and localization regression coverage.
+
 ## 0.5.0
 
 ### New
