@@ -155,6 +155,22 @@ const missingTranslations = languages.flatMap(({
     .filter(key => entries?.[key] === undefined)
     .map(key => `${language}: ${key}`)
 );
+const [spanish, english] = languages;
+const languageKeys = new Set([
+    ...Object.keys(spanish.entries),
+    ...Object.keys(english.entries)
+]);
+const translationParityFailures = [...languageKeys].flatMap(key => {
+    const es = spanish.entries[key];
+    const en = english.entries[key];
+    if (typeof es !== "string" || typeof en !== "string")
+        return [`Translation ${key} must have text in both es and en`];
+    const placeholders = value => [...new Set(
+        [...value.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(match => match[1])
+    )].sort().join(",");
+    return placeholders(es) === placeholders(en)
+        ? [] : [`Translation ${key} has different placeholders in es and en`];
+});
 const expectedDownload =
     `https://github.com/kaindanin/compendium-curator/releases/download/v${moduleManifest.version}/compendium-curator.zip`;
 const versionFailures = [
@@ -193,7 +209,8 @@ const failures = [
     ),
     ...missingTranslations.map(value =>
         `Missing translation: ${value}`
-    )
+    ),
+    ...translationParityFailures
 ];
 
 if (failures.length) {
@@ -203,5 +220,6 @@ if (failures.length) {
 
 process.stdout.write(
     `Checked ${javascriptFiles.length} JavaScript files, ` +
-    `${usedTranslations.size} translations and all JSON files.\n`
+    `${usedTranslations.size} used translations, ` +
+    `${languageKeys.size} bilingual keys and all JSON files.\n`
 );

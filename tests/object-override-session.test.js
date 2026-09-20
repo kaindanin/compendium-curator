@@ -678,6 +678,24 @@ test("normalizes persisted override records safely", () => {
     assert.equal(Object.keys(storage.overrides).length, 1);
 });
 
+test("single override lookups validate only the selected record", () => {
+    const uuid = "Compendium.test.items.Item.selected";
+    const records = new Proxy({
+        [uuid]: { documentName: "Item", patch: [{ op: "set", path: "/name", value: "Edited" }] }
+    }, { ownKeys() { throw new Error("full override scan"); } });
+    const previousGame = globalThis.game;
+    globalThis.game = { settings: { get: () => ({ overrides: records }) } };
+    try {
+        const record = ObjectOverrideStorageService.get(uuid);
+        assert.equal(record.patch[0].value, "Edited");
+        record.patch[0].value = "Changed locally";
+        assert.equal(ObjectOverrideStorageService.get(uuid).patch[0].value, "Edited");
+        assert.equal(ObjectOverrideStorageService.get("Compendium.test.items.Item.missing"), null);
+        assert.equal(ObjectOverrideStorageService.get("Item.selected"), null);
+    }
+    finally { globalThis.game = previousGame; }
+});
+
 
 test("resolves a compendium document from its original source plus patch", () => {
     const source = originalItem();

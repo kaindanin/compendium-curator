@@ -6,6 +6,7 @@ import { categoryContentUuids, tableContentUuids, saveTableContent } from "../se
 import { prepareDnd5eIndexedEntries } from "../ui/dnd5e-document-list.js";
 
 function text(es, en) { return game.i18n.lang.startsWith("es") ? es : en; }
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
 function checked(control) {
     return typeof control.checked === "boolean" ? control.checked : control.hasAttribute("checked");
 }
@@ -72,7 +73,7 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
         }
         catch (error) {
             this._previewCache.delete(key);
-            row.error = text("No se pudo cargar la vista previa.", "The preview could not be loaded.");
+            row.error = localize("ContentPreviewLoadFailed");
             console.error("Compendium Curator | Content preview failed.", error);
         }
         return row;
@@ -190,7 +191,7 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
         }
         catch (error) {
             console.error("Compendium Curator | Error saving table content.", error);
-            ui.notifications.error(text("No se pudo guardar el contenido de la tabla.", "The table content could not be saved."));
+            ui.notifications.error(localize("TableContentSaveFailed"));
         }
         finally {
             this._saving = false;

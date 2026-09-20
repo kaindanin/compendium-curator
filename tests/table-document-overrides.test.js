@@ -14,6 +14,7 @@ import {
 import {
     OBJECT_OVERRIDES_CHANGED_HOOK
 } from "../scripts/settings.js";
+import { findCompendiumIndexEntry } from "../scripts/overrides/object-override-projection.js";
 
 class Collection extends Map {
     [Symbol.iterator]() { return this.values(); }
@@ -67,6 +68,17 @@ function fixture() {
     globalThis.fromUuidSync = () => null;
     return { uuid, source, original, pack, state };
 }
+
+test("index lookup addresses the named pack without scanning other packs", () => {
+    const { uuid, pack } = fixture();
+    game.packs[Symbol.iterator] = () => { throw new Error("pack scan"); };
+    assert.equal(findCompendiumIndexEntry(uuid)?.entry.name, "Abacus");
+    assert.equal(findCompendiumIndexEntry(uuid.replace(".Item.", ".Actor.")), null);
+    assert.equal(findCompendiumIndexEntry("Compendium.test.missing.Item.abacus"), null);
+    assert.equal(findCompendiumIndexEntry("Compendium.test.items.Item.missing"), null);
+    assert.equal(findCompendiumIndexEntry("Item.abacus"), null);
+    assert.equal(findCompendiumIndexEntry(`Compendium.${pack.collection}.Item.abacus.extra`), null);
+});
 
 test("table rows project overrides from an index without changing originals", () => {
     const { uuid, source, pack, state } = fixture();

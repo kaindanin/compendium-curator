@@ -23,6 +23,7 @@ import {
     getDnd5eDistributionIndexEntry,
     prepareDnd5eIndexedEntries
 } from "../ui/dnd5e-document-list.js";
+import { formatObjectCount } from "../ui/object-count-label.js";
 
 const DIRECT_MODE = "direct";
 const LOCAL_MODE_FLAT = "flat";
@@ -1957,10 +1958,7 @@ function updateCount(inspector, count) {
     );
 
     if (summary) {
-        summary.textContent = game.i18n.format(
-            "COMPENDIUM_CURATOR.GroupObjectCount",
-            { count }
-        );
+        summary.textContent = formatObjectCount(count);
     }
 
     const final = inspector.querySelector(
@@ -2550,6 +2548,8 @@ function renderEditableSource(source) {
     `;
 }
 
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
+
 function renderReadOnlyGroup(group) {
     const entries = group.entries.slice(
         0,
@@ -2820,10 +2820,7 @@ function renderEditor(
                             </option>
                         </select>
                         <strong class="cc-table-content-object-count">
-                            ${esc(game.i18n.format(
-                                "COMPENDIUM_CURATOR.GroupObjectCount",
-                                { count: totalCount }
-                            ))}
+                            ${esc(formatObjectCount(totalCount))}
                         </strong>
                     </span>
                 </summary>
@@ -2986,10 +2983,7 @@ function activateEditor(
                     "Compendium Curator | Error actualizando el modo de distribución del contenido.",
                     error
                 );
-                ui.notifications.error(text(
-                    "No se pudo actualizar el modo de distribución.",
-                    "The distribution mode could not be updated."
-                ));
+                ui.notifications.error(localize("DistributionModeUpdateFailed"));
                 localModeSelect.disabled = false;
             }
         }
@@ -3029,10 +3023,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando el peso de una rama de contenido.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el peso.",
-                        "The weight could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentWeightUpdateFailed"));
                     input.disabled = false;
                 }
             }
@@ -3063,10 +3054,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando el peso de una tabla enlazada.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el peso de la tabla enlazada.",
-                        "The linked table weight could not be updated."
-                    ));
+                    ui.notifications.error(localize("LinkedTableWeightUpdateFailed"));
                     input.disabled = false;
                 }
             }
@@ -3100,10 +3088,7 @@ function activateEditor(
                         "Compendium Curator | Error cambiando la agrupación de una rama.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo cambiar la agrupación.",
-                        "The grouping could not be changed."
-                    ));
+                    ui.notifications.error(localize("ContentGroupingChangeFailed"));
                     select.disabled = false;
                 }
             }
@@ -3160,10 +3145,7 @@ function activateEditor(
                         "Compendium Curator | Error activando o desactivando un grupo directo.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el grupo.",
-                        "The group could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentGroupUpdateFailed"));
                     checkbox.disabled = false;
                 }
             }
@@ -3226,10 +3208,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando el peso interno de un grupo.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el peso del grupo.",
-                        "The group weight could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentGroupWeightUpdateFailed"));
                     input.disabled = false;
                 }
             }
@@ -3288,10 +3267,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando el peso base de una lista.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el peso base de la lista.",
-                        "The list default weight could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentDefaultWeightUpdateFailed"));
                     input.disabled = false;
                 }
             }
@@ -3351,10 +3327,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando el peso de un objeto directo.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo actualizar el peso del objeto.",
-                        "The object weight could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentObjectWeightUpdateFailed"));
                     input.disabled = false;
                 }
             }
@@ -3410,10 +3383,7 @@ function activateEditor(
                         "Compendium Curator | Error restableciendo el peso de un objeto directo.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudo restablecer el peso del objeto.",
-                        "The object weight could not be reset."
-                    ));
+                    ui.notifications.error(localize("ContentObjectWeightResetFailed"));
                     button.disabled = false;
                 }
             }
@@ -3451,10 +3421,7 @@ function activateEditor(
                 ]);
 
                 if (!rangeValues) {
-                    ui.notifications.warn(text(
-                        "Los rangos no son válidos: no pueden solaparse y cada máximo debe ser mayor o igual que su mínimo.",
-                        "The ranges are invalid: they cannot overlap and each maximum must be greater than or equal to its minimum."
-                    ));
+                    ui.notifications.warn(localize("ContentRangesInvalid"));
                     return;
                 }
 
@@ -3477,10 +3444,7 @@ function activateEditor(
                         "Compendium Curator | Error actualizando los rangos de una rama directa.",
                         error
                     );
-                    ui.notifications.error(text(
-                        "No se pudieron actualizar los rangos.",
-                        "The ranges could not be updated."
-                    ));
+                    ui.notifications.error(localize("ContentRangesUpdateFailed"));
                     button.disabled = false;
                 }
             }
@@ -3515,10 +3479,7 @@ function activateEditor(
                         );
 
                 if (!targetRow || !inspector) {
-                    ui.notifications.info(text(
-                        "La tabla original no está visible con el filtro actual.",
-                        "The original table is not visible with the current filter."
-                    ));
+                    ui.notifications.info(localize("OriginalTableNotVisible"));
                     return;
                 }
 

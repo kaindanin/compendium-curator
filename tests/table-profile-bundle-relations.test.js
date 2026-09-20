@@ -89,3 +89,17 @@ test(
         );
     }
 );
+
+test("profile preflight rejects a root inherited from Object.prototype", () => {
+    const source = bundle();
+    source.rootProfileId = "constructor";
+    assert.throws(() => TableProfileBundlePreflightService.analyze(source),
+        /INVALID_TABLE_PROFILE_BUNDLE/);
+});
+
+test("profile preflight rejects an inherited filter group relation", () => {
+    const source = bundle();
+    source.profiles.parent.filterGroupIds = ["constructor"];
+    assert.throws(() => TableProfileBundlePreflightService.analyze(source),
+        /INVALID_TABLE_PROFILE_BUNDLE/);
+});

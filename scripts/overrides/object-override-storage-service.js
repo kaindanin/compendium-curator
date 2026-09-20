@@ -92,6 +92,27 @@ function normalizePatch(value) {
 }
 
 
+function normalizeRecord(sourceUuid, sourceRecord) {
+    if (
+        typeof sourceUuid !== "string" ||
+        !sourceUuid.startsWith("Compendium.") ||
+        RESERVED_KEYS.has(sourceUuid) ||
+        !isPlainObject(sourceRecord)
+    ) return null;
+
+    const patch = normalizePatch(sourceRecord.patch);
+    if (!patch.length) return null;
+
+    return {
+        version: 1,
+        documentName: String(sourceRecord.documentName ?? "Item").trim() || "Item",
+        documentType: String(sourceRecord.documentType ?? "").trim() || null,
+        patch,
+        updatedAt: Math.max(0, Number(sourceRecord.updatedAt) || 0)
+    };
+}
+
+
 export class ObjectOverrideStorageService {
     static normalizeStorage(value) {
         const storage = {
@@ -106,33 +127,8 @@ export class ObjectOverrideStorageService {
             const [sourceUuid, sourceRecord]
             of Object.entries(value.overrides)
         ) {
-            if (
-                !sourceUuid.startsWith("Compendium.") ||
-                RESERVED_KEYS.has(sourceUuid) ||
-                !isPlainObject(sourceRecord)
-            ) {
-                continue;
-            }
-
-            const patch = normalizePatch(sourceRecord.patch);
-
-            if (!patch.length)
-                continue;
-
-            storage.overrides[sourceUuid] = {
-                version: 1,
-                documentName: String(
-                    sourceRecord.documentName ?? "Item"
-                ).trim() || "Item",
-                documentType: String(
-                    sourceRecord.documentType ?? ""
-                ).trim() || null,
-                patch,
-                updatedAt: Math.max(
-                    0,
-                    Number(sourceRecord.updatedAt) || 0
-                )
-            };
+            const record = normalizeRecord(sourceUuid, sourceRecord);
+            if (record) storage.overrides[sourceUuid] = record;
         }
 
         return storage;
@@ -150,10 +146,14 @@ export class ObjectOverrideStorageService {
 
 
     static get(sourceUuid) {
-        const record = this.getStorage()
-            .overrides?.[sourceUuid];
-
-        return record ? clone(record) : null;
+        const overrides = game.settings.get(
+            MODULE_ID, OBJECT_OVERRIDES_SETTING
+        )?.overrides;
+        if (!isPlainObject(overrides) || !Object.hasOwn(overrides, sourceUuid))
+            return null;
+        // A row lookup validates only its own record; the manager still
+        // normalizes the complete setting for writes and bulk operations.
+        return normalizeRecord(sourceUuid, overrides[sourceUuid]);
     }
 
 

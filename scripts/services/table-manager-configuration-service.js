@@ -54,7 +54,7 @@ function validateVisualStructure(tableProfiles) {
                 !isPlainObject(folder) ||
                 !name ||
                 parentId === folderId ||
-                (parentId && !folders[parentId])
+                (parentId && !Object.hasOwn(folders, parentId))
             ) {
                 throw new Error(
                     "INVALID_TABLE_MANAGER_VISUAL_STRUCTURE"
@@ -96,7 +96,7 @@ function validateVisualStructure(tableProfiles) {
                 entry?.folderId ?? ""
             ).trim();
 
-            if (folderId && !folders[folderId]) {
+            if (folderId && !Object.hasOwn(folders, folderId)) {
                 throw new Error(
                     "INVALID_TABLE_MANAGER_VISUAL_STRUCTURE"
                 );
@@ -255,7 +255,7 @@ function validateProfileStructure(tableProfiles) {
 
         if (
             filterGroupIds.some(id =>
-                !id || !filterGroups[id]
+                !id || !Object.hasOwn(filterGroups, id)
             ) ||
             new Set(filterGroupIds).size !==
                 filterGroupIds.length
@@ -278,6 +278,7 @@ function validateProfileStructure(tableProfiles) {
                 !childId ||
                 childId === profileId ||
                 seenChildren.has(childId) ||
+                !Object.hasOwn(profiles, childId) ||
                 profiles[childId]?.version !== 2 ||
                 !Number.isFinite(weight) ||
                 weight <= 0 ||
@@ -375,6 +376,8 @@ function text(es, en) {
         ? es
         : en;
 }
+
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
 
 function sanitizeTableProfiles(source) {
     if (!isPlainObject(source)) {
@@ -939,12 +942,7 @@ async function restoreConfigurationBundle(
         imported.tableProfiles
     );
 
-    ui.notifications.info(
-        text(
-            "Configuración del Gestor restaurada.",
-            "Manager configuration restored."
-        )
-    );
+    ui.notifications.info(localize("ManagerConfigurationRestored"));
 }
 
 async function importProfileBundle(
@@ -1184,12 +1182,7 @@ function installConfigurationMenu(
             TableManagerConfigurationService
                 .exportToFile();
 
-            ui.notifications.info(
-                text(
-                    "Configuración del Gestor exportada.",
-                    "Manager configuration exported."
-                )
-            );
+            ui.notifications.info(localize("ManagerConfigurationExported"));
         }
     );
 

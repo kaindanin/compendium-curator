@@ -33,7 +33,7 @@ function assertBundle(bundle) {
         !filterGroups ||
         typeof filterGroups !== "object" ||
         Array.isArray(filterGroups) ||
-        !profiles[rootProfileId]
+        !Object.hasOwn(profiles, rootProfileId)
     ) {
         throw new Error(
             "INVALID_TABLE_PROFILE_BUNDLE"
@@ -87,7 +87,7 @@ function assertBundle(bundle) {
             const filterGroupId
             of profile.filterGroupIds ?? []
         ) {
-            if (!filterGroups[filterGroupId]) {
+            if (!Object.hasOwn(filterGroups, filterGroupId)) {
                 throw new Error(
                     "INVALID_TABLE_PROFILE_BUNDLE"
                 );
@@ -117,6 +117,7 @@ function assertBundle(bundle) {
                 !childId ||
                 childId === sourceId ||
                 usedChildren.has(childId) ||
+                !Object.hasOwn(profiles, childId) ||
                 profiles[childId]?.version !== 2
             ) {
                 throw new Error(

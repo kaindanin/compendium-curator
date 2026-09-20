@@ -357,6 +357,18 @@ async function deleteStaleEmptyFolders(target) {
         });
     }
 
+    const occupiedFolderIds = new Set(
+        (target?.mode === "compendium"
+            ? Array.from(target.pack.index ?? [])
+            : Array.from(game.tables ?? []))
+            .map(entry =>
+                target?.mode === "compendium"
+                    ? normalizeId(entry?.folder)
+                    : getFolderId(entry)
+            )
+            .filter(Boolean)
+    );
+
     let changed = true;
 
     while (changed) {
@@ -384,16 +396,7 @@ async function deleteStaleEmptyFolders(target) {
                     getFolderId(candidate) === folder.id
             );
             const hasDocuments =
-                target?.mode === "compendium"
-                    ? Array.from(
-                        target.pack.index ?? []
-                    ).some(entry =>
-                        normalizeId(entry?.folder) ===
-                            folder.id
-                    )
-                    : game.tables.some(table =>
-                        getFolderId(table) === folder.id
-                    );
+                occupiedFolderIds.has(folder.id);
 
             if (hasChildren || hasDocuments)
                 continue;

@@ -26,6 +26,7 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
         super(options);
         this.destinations = uniqueTargets(targets).map(target => ({ target, profileId, entries: [], busy: false, request: 0 }));
         this.profileId = profileId;
+        this.expandedTargets = new Set();
         this.busy = false;
         this.cancelled = false;
         this.onClosed = onClosed;
@@ -54,7 +55,8 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
             targetName: destination.target.name, targetUuid: destination.target.uuid, targetType: destination.target.documentName,
             profileId: destination.profileId, profiles: this.#profiles(destination.profileId),
             entries: await prepareInventoryPreviewRows(destination.entries), busy: destination.busy, error: destination.error,
-            canAccept: !destination.busy && destination.entries.length > 0, count: destination.entries.length
+            canAccept: !destination.busy && destination.entries.length > 0, count: destination.entries.length,
+            expanded: this.expandedTargets.has(destination.target.uuid)
         })));
         return { ...await super._prepareContext(options), rootId: this.id, destinations, targetCount: destinations.length,
             multiple: destinations.length > 1, profiles: this.#profiles(this.profileId), busy: this.busy,
@@ -64,6 +66,13 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
     _onRender(context, options) {
         super._onRender(context, options);
         activateDnd5eDocumentEntries(this.element);
+        for (const details of this.element.querySelectorAll('[data-cc-target-details]')) {
+            details.addEventListener("toggle", () => {
+                const uuid = details.dataset.ccTargetDetails;
+                if (details.open) this.expandedTargets.add(uuid);
+                else this.expandedTargets.delete(uuid);
+            });
+        }
         for (const control of this.element.querySelectorAll('[data-cc-open-document]')) control.addEventListener("keydown", event => {
             if (event.key === "Enter" || event.key === " ") { event.preventDefault(); control.click(); }
         });
@@ -192,20 +201,43 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
         if (!pending.length) return;
         this.busy = true;
         const unlock = lockInventoryControls(this.element);
+        pending.forEach(destination => destination.busy = true);
         try {
-            const results = await Promise.all(pending.map(async destination => {
-                const created = await InventoryFillService.apply(destination.target, destination.entries);
-                destination.entries = [];
-                return created;
-            }));
-            const count = results.reduce((total, created) => total + created.length, 0);
-            ui.notifications.info(`${localize("InventoryApplied")}: ${count}`);
-            await this.close();
+            // Wait for every destination before enabling a retry: one failure must not
+            // leave other inventory writes in flight while the preview is interactive.
+            const results = await Promise.allSettled(pending.map(destination =>
+                InventoryFillService.apply(destination.target, destination.entries)));
+            let count = 0;
+            const failures = [];
+            results.forEach((result, index) => {
+                const destination = pending[index];
+                if (result.status === "fulfilled") {
+                    destination.entries = [];
+                    destination.error = "";
+                    count += result.value.length;
+                }
+                else {
+                    destination.error = game.i18n.localize(result.reason?.message ??
+                        "COMPENDIUM_CURATOR.InventoryTargetError");
+                    failures.push(result.reason);
+                }
+            });
+            if (count) ui.notifications.info(`${localize("InventoryApplied")}: ${count}`);
+            if (failures.length) {
+                ui.notifications.error(pending.find(destination => destination.error).error);
+                console.error("Compendium Curator | Fill inventory", ...failures);
+            }
+            else await this.close();
         }
         catch (error) {
             ui.notifications.error(game.i18n.localize(error.message));
             console.error("Compendium Curator | Fill inventory", error);
         }
-        finally { this.busy = false; unlock(); if (!this.cancelled && this.rendered) await this.render(); }
+        finally {
+            pending.forEach(destination => destination.busy = false);
+            this.busy = false;
+            unlock();
+            if (!this.cancelled && this.rendered) await this.render();
+        }
     }
 }

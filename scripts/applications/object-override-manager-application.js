@@ -233,7 +233,7 @@ export class ObjectOverrideManagerApplication extends HandlebarsApplicationMixin
     }
 
     async _prepareContext(options) {
-        if (!game.user.can("SETTINGS_MODIFY")) throw new Error("Object override management requires SETTINGS_MODIFY.");
+        if (!game.user.can("SETTINGS_MODIFY")) throw new Error(localize("ModifiedPermissionDenied"));
         const context = await super._prepareContext(options);
         this._rowsPromise ??= loadOverrideRows(ObjectOverrideStorageService.getStorage().overrides);
         const rows = await this._rowsPromise;

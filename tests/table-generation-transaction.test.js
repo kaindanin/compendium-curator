@@ -6,6 +6,8 @@ globalThis.foundry ??= {
         deepClone: value => structuredClone(value)
     }
 };
+const REPLACEMENT = Symbol("forced replacement");
+globalThis.foundry.utils._replace = value => ({ [REPLACEMENT]: value });
 
 const {
     TableGenerationTransaction,
@@ -69,7 +71,12 @@ function fakeTable({
         },
 
         async update(data) {
-            Object.assign(this, structuredClone(data));
+            const { flags, ...other } = data;
+            Object.assign(this, structuredClone(other));
+            if (flags?.[REPLACEMENT] !== undefined)
+                this.flags = structuredClone(flags[REPLACEMENT]);
+            else if (flags)
+                this.flags = { ...this.flags, ...structuredClone(flags) };
         },
 
         async deleteEmbeddedDocuments() {
@@ -78,11 +85,12 @@ function fakeTable({
 
         async createEmbeddedDocuments(
             documentName,
-            entries
+            entries,
+            options = {}
         ) {
             assert.equal(documentName, "TableResult");
             this.results = entries.map((entry, index) => ({
-                id: `restored-${index}`,
+                id: options.keepId ? entry._id : `restored-${index}`,
                 ...structuredClone(entry)
             }));
         },
@@ -127,7 +135,7 @@ test("rolls back updated and newly created tables", async () => {
             name: "Changed",
             formula: "1d20",
             folder: "new-folder",
-            flags: { managed: true }
+            flags: { "compendium-curator": { managed: true } }
         });
         existing.results = [{
             id: "new-result",
@@ -142,6 +150,7 @@ test("rolls back updated and newly created tables", async () => {
         assert.equal(existing.formula, "1d1");
         assert.equal(existing.folder, "old-folder");
         assert.deepEqual(existing.flags, { old: true });
+        assert.equal(existing.results[0].id, "result-0");
         assert.deepEqual(
             existing.results.map(result => ({
                 name: result.name,
@@ -307,6 +316,7 @@ test("generateDirect restores the profile tables when a later node fails", async
             ),
             ["Original result"]
         );
+        assert.equal(existing.results[0].id, "result-0");
     }
     finally {
         TableGenerationTargetService.resolveTarget =

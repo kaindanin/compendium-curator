@@ -123,6 +123,40 @@ test("accept applies every non-empty multiple destination exactly once", async (
     assert.equal(app.rendered, false);
 });
 
+test("a failed bulk accept waits for other writes and retries only the failed destination", async () => {
+    const f = setup();
+    const other = { ...f.target, uuid: "Actor.other", id: "other" };
+    const app = await startInventoryFill([f.target, other]);
+    let finishSlow;
+    let attempts = 0;
+    InventoryFillService.apply = async target => {
+        if (target.uuid === other.uuid && ++attempts === 1)
+            throw new Error("SIMULATED_FAILURE");
+        if (target.uuid === f.target.uuid)
+            return new Promise(resolve => { finishSlow = () => resolve([{}]); });
+        return [{}];
+    };
+    const previousConsoleError = console.error;
+    console.error = () => {};
+    try {
+        const accepting = InventoryPreviewApplication.onAccept.call(app);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(app.busy, true, "the bulk operation must wait for the slow destination");
+        finishSlow();
+        await accepting;
+        assert.equal(app.rendered, true);
+        assert.equal(app.destinations[0].entries.length, 0);
+        assert.equal(app.destinations[1].entries.length, 1);
+        await InventoryPreviewApplication.onAccept.call(app);
+        assert.equal(attempts, 2);
+        assert.equal(app.rendered, false);
+    }
+    finally {
+        console.error = previousConsoleError;
+        if (app.rendered) await app.close();
+    }
+});
+
 test("a destination can be accepted independently without consuming the others", async () => {
     const f = setup();
     const other = { ...f.target, uuid: "Actor.other", id: "other" };
@@ -152,6 +186,17 @@ test("a preview entry quantity can be edited or the entry removed before applyin
     await app.close();
 });
 
+test("an expanded destination remains open when editing its preview", async () => {
+    const f = setup();
+    const app = await startInventoryFill(f.target);
+    app.expandedTargets.add(f.target.uuid);
+    await app.updateEntryQuantity(f.target.uuid, 0, "2");
+    assert.equal(app.entries[0].quantity, 2);
+    await app.removeEntry(f.target.uuid, 0);
+    assert.equal((await app._prepareContext()).destinations[0].expanded, true);
+    await app.close();
+});
+
 test("direct mode applies the default once and suppresses concurrent duplicate clicks", async () => {
     const f = setup(); f.settings[INVENTORY_PREVIEW_SETTING] = false;
     let resolve;
@@ -161,6 +206,37 @@ test("direct mode applies the default once and suppresses concurrent duplicate c
     resolve([{ uuid: "Item.a", quantity: 1 }]);
     await first;
     assert.equal(f.writes(), 1);
+});
+
+test("direct bulk mode retains its lock until all destinations finish after one fails", async () => {
+    const f = setup(); f.settings[INVENTORY_PREVIEW_SETTING] = false;
+    const other = { ...f.target, uuid: "Actor.other", id: "other" };
+    const finishSlow = [];
+    let attempts = 0;
+    InventoryFillService.apply = async target => {
+        attempts++;
+        if (target.uuid === other.uuid) throw new Error("SIMULATED_FAILURE");
+        return new Promise(resolve => { finishSlow.push(() => resolve([{}])); });
+    };
+    const previousConsoleError = console.error;
+    console.error = () => {};
+    let first, second;
+    try {
+        let settled = false;
+        first = startInventoryFill([f.target, other]).then(() => { settled = true; });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(settled, false);
+        second = startInventoryFill([f.target, other]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(attempts, 2, "a second click must not start new inventory writes");
+        finishSlow.forEach(finish => finish());
+        await first;
+    }
+    finally {
+        finishSlow.forEach(finish => finish());
+        await Promise.allSettled([first, second].filter(Boolean));
+        console.error = previousConsoleError;
+    }
 });
 
 test("closing during generation discards late results without reopening or writing", async () => {

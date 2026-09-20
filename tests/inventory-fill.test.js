@@ -26,6 +26,8 @@ test("source selector lists world and visible compendium tables using indexes on
     const { groups, unavailable } = await InventoryFillService.tableChoices();
     assert.deepEqual(indexed, ["world.tables"]);
     assert.equal(groups[0].tables.length, 1);
+    assert.equal(groups[0].id, "world");
+    assert.equal(groups[1].id, "world.tables");
     assert.equal(groups[1].tables[0].uuid, "Compendium.world.tables.RollTable.a");
     assert.equal(groups[1].tables[0].name, "Alpha");
     assert.equal(unavailable, "");
@@ -49,6 +51,10 @@ test("inventory profiles validate sources and normalize duplicates", () => {
     const profile = normalizeInventoryProfile({ name: " Shop ", tables: ["RollTable.a", "RollTable.a"], rolls: "2", quantity: "1" });
     assert.equal(profile.name, "Shop");
     assert.deepEqual(profile.tables, ["RollTable.a"]);
+    assert.equal(Object.hasOwn(profile, "tableSources"), false);
+    assert.deepEqual(normalizeInventoryProfile({ name: "Shop", tables: ["RollTable.a"], tableSources: ["world", " pack.tables ", "world", ""], rolls: "1", quantity: "1" }).tableSources,
+        ["world", "pack.tables"]);
+    assert.deepEqual(normalizeInventoryProfile({ name: "Shop", tables: ["RollTable.a"], tableSources: [], rolls: "1", quantity: "1" }).tableSources, []);
     assert.throws(() => normalizeInventoryProfile({ tables: [], rolls: "1", quantity: "1" }));
 });
 
@@ -126,8 +132,9 @@ test("world containers create world contents and invalid destinations never writ
 test("shared profile CRUD validates duplicate names and GM permissions", async () => {
     fixture();
     globalThis.fromUuid = async uuid => ({ uuid, documentName: "RollTable", isOwner: true });
-    const profile = { name: "Shop", tables: ["RollTable.a"], rolls: "1", quantity: "1" };
+    const profile = { name: "Shop", tables: ["RollTable.a"], tableSources: ["world"], rolls: "1", quantity: "1" };
     const id = await InventoryFillService.saveProfile(null, profile);
+    assert.deepEqual(InventoryFillService.profiles()[id].tableSources, ["world"]);
     await assert.rejects(InventoryFillService.saveProfile(null, { ...profile, name: " shop " }));
     await InventoryFillService.saveProfile(id, { ...profile, rolls: "2" });
     assert.equal(InventoryFillService.profiles()[id].rolls, "2");
@@ -173,6 +180,23 @@ test("preview samples recursive tables without consuming results and shows effec
     assert.equal(result[0].quantity, 6);
     assert.equal(result[0].name, "Modified");
     assert.deepEqual(table, snapshot);
+    assert.equal(f.writes.length, 0);
+});
+
+test("preview resolves a repeated item only once while keeping each quantity roll", async () => {
+    const f = fixture();
+    const table = { uuid: "RollTable.repeated", documentName: "RollTable", isOwner: true,
+        results: [{ documentUuid: f.item.uuid, weight: 1 }] };
+    let itemLoads = 0;
+    globalThis.fromUuid = async uuid => {
+        if (uuid === f.item.uuid) { itemLoads++; return f.item; }
+        return uuid === table.uuid ? table : null;
+    };
+    const result = await InventoryFillService.preview({ tables: [table.uuid], rolls: "5", quantity: "2", combine: false });
+    assert.equal(result.length, 5);
+    assert.equal(itemLoads, 1);
+    assert.deepEqual(result.map(entry => entry.quantity), [2, 2, 2, 2, 2]);
+    assert.equal(result.every(entry => entry.name === "Modified"), true);
     assert.equal(f.writes.length, 0);
 });
 

@@ -18,7 +18,7 @@
 
     <section class="cc-inventory-target-list">
         {{#each destinations}}
-        <details class="cc-inventory-target">
+        <details class="cc-inventory-target" data-cc-target-details="{{targetUuid}}" {{#if expanded}}open{{/if}}>
             <summary>
                 <span><i class="fas fa-chevron-right"></i> <a class="content-link" data-uuid="{{targetUuid}}" data-type="{{targetType}}" draggable="true"><i class="fas fa-box-open"></i> {{targetName}}</a></span>
                 <strong>{{count}}</strong>

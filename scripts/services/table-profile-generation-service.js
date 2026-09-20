@@ -143,7 +143,8 @@ function buildTableResults(
 
 async function replaceTableResults(
     table,
-    entries
+    entries,
+    { keepId = false } = {}
 ) {
     const currentIds = table.results
         .map(result => result.id);
@@ -158,7 +159,8 @@ async function replaceTableResults(
     if (entries.length) {
         await table.createEmbeddedDocuments(
             "TableResult",
-            entries
+            entries,
+            keepId ? { keepId: true } : {}
         );
     }
 }
@@ -191,9 +193,10 @@ async function restoreTableSnapshot(
                 field
             )
         ) {
-            update[field] = cloneData(
-                snapshot[field]
-            );
+            const value = cloneData(snapshot[field]);
+            update[field] = field === "flags"
+                ? foundry.utils._replace(value)
+                : value;
         }
     }
 
@@ -201,15 +204,12 @@ async function restoreTableSnapshot(
 
     const results = Array.from(
         snapshot.results ?? []
-    ).map(result => {
-        const restored = cloneData(result);
-        delete restored._id;
-        return restored;
-    });
+    ).map(cloneData);
 
     await replaceTableResults(
         table,
-        results
+        results,
+        { keepId: true }
     );
 }
 

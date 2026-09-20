@@ -225,3 +225,15 @@ test("rejects orphaned filter group folders", () => {
         storage.filterGroups.magic.folderId = "missing";
     });
 });
+
+test("rejects relations inherited from Object.prototype", () => {
+    expectInvalid(storage => {
+        storage.profiles.parent.filterGroupIds = ["constructor"];
+    });
+    expectInvalid(storage => {
+        storage.folders.shops.parentId = "constructor";
+    });
+    expectInvalid(storage => {
+        storage.filterGroups.magic.folderId = "constructor";
+    });
+});

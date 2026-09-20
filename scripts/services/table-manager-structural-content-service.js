@@ -15,6 +15,8 @@ function text(es, en) {
         : en;
 }
 
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
+
 function isObject(value) {
     return value &&
         typeof value === "object" &&
@@ -252,10 +254,7 @@ export function registerTableManagerStructuralContent() {
                     "Compendium Curator | Error activando la estructura de contenido directo.",
                     error
                 );
-                ui.notifications.error(text(
-                    "No se pudo actualizar la estructura de las tablas.",
-                    "The table structure could not be updated."
-                ));
+                ui.notifications.error(localize("TableStructureUpdateFailed"));
                 return;
             }
 

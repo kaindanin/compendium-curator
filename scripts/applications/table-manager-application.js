@@ -7,6 +7,7 @@ import { TableGroupingRangeApplication } from "./table-grouping-range-applicatio
 import { TableManualGroupingApplication } from "./table-manual-grouping-application.js";
 import { TableProfileService } from "../services/table-profile-service.js";
 import { StorageService } from "../services/storage-service.js";
+import { formatObjectCount } from "../ui/object-count-label.js";
 import { TableProfileGenerationService } from "../services/table-profile-generation-service.js";
 import { TableProfileDrawService } from "../services/table-profile-draw-service.js";
 import { validateDrawCount } from "../services/table-draw-formula-service.js";
@@ -1897,6 +1898,7 @@ function buildContentInspector(
                 key: group.key,
                 label: group.label,
                 count: group.count,
+                objectCountLabel: formatObjectCount(group.count),
                 enabled: group.enabled,
                 weight: group.weight,
                 probability:
@@ -2750,6 +2752,7 @@ export class TableManagerApplication
                     id: filterGroup.id,
                     name: filterGroup.name,
                     matchCount,
+                    objectCountLabel: formatObjectCount(matchCount),
                     finalObjects: eligibleEntries.slice(0, CONTENT_INSPECTOR_ENTRY_LIMIT),
                     hasFinalObjects: matchCount > 0,
                     finalObjectsTruncated: matchCount > CONTENT_INSPECTOR_ENTRY_LIMIT,

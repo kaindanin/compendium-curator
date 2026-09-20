@@ -8,6 +8,7 @@ import {
     activateDnd5eDocumentEntries,
     getDnd5eDistributionIndexEntry
 } from "../ui/dnd5e-document-list.js";
+import { formatObjectCount } from "../ui/object-count-label.js";
 
 const PREVIEW_LIMIT = 150;
 
@@ -1267,11 +1268,7 @@ function updateInspectorCount(
         );
 
     if (summaryCount) {
-        summaryCount.textContent =
-            game.i18n.format(
-                "COMPENDIUM_CURATOR.GroupObjectCount",
-                { count }
-            );
+        summaryCount.textContent = formatObjectCount(count);
     }
 
     const finalCount =

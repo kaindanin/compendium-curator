@@ -51,6 +51,9 @@ export function validateInventoryFormula(value) {
 export function normalizeInventoryProfile(profile) {
     const tables = [...new Set(Array.from(profile.tables ?? []).map(String).map(s => s.trim()).filter(Boolean))];
     if (!tables.length || tables.length > 20) throw new Error("COMPENDIUM_CURATOR.InventoryTablesError");
+    const tableSources = Array.isArray(profile.tableSources)
+        ? [...new Set(profile.tableSources.map(String).map(source => source.trim()).filter(Boolean))]
+        : null;
     const tableSettings = {};
     for (const uuid of tables) {
         const settings = profile.tableSettings?.[uuid];
@@ -61,13 +64,17 @@ export function normalizeInventoryProfile(profile) {
         }
         if (Object.keys(custom).length) tableSettings[uuid] = custom;
     }
-    return {
+    const normalized = {
         name: String(profile.name ?? "").trim(), tables,
         tableSettings,
         rolls: validateInventoryFormula(profile.rolls),
         quantity: validateInventoryFormula(profile.quantity),
         combine: profile.combine !== false
     };
+    // A missing value is the legacy/default state: expose every available source.
+    // An explicit empty array is useful and means that the table picker is empty.
+    if (tableSources) normalized.tableSources = tableSources;
+    return normalized;
 }
 
 export function canFillInventory(target) {
@@ -108,7 +115,7 @@ export class InventoryFillService {
                     uuid: `Compendium.${pack.collection}.RollTable.${entry._id}`,
                     name: entry.name
                 })));
-                return { name: inventoryPackLabel(pack), tables };
+                return { id: pack.collection, name: inventoryPackLabel(pack), tables };
             }
             catch (error) {
                 unavailable.push(inventoryPackLabel(pack));
@@ -118,7 +125,7 @@ export class InventoryFillService {
         }));
         return {
             groups: [
-                { name: game.i18n.localize("COMPENDIUM_CURATOR.InventoryWorldTables"), tables: world },
+                { id: "world", name: game.i18n.localize("COMPENDIUM_CURATOR.InventoryWorldTables"), tables: world },
                 ...sort(groups.filter(group => group?.tables.length))
             ].filter(group => group.tables.length),
             unavailable: unavailable.sort().join(", ")
@@ -167,6 +174,7 @@ export class InventoryFillService {
     static async preview(profile) {
         const settings = normalizeInventoryProfile(profile);
         const results = [];
+        const itemSources = new Map();
         let attempted = 0;
         for (const uuid of settings.tables) {
             const custom = settings.tableSettings[uuid] ?? {};
@@ -180,12 +188,17 @@ export class InventoryFillService {
             for (let i = 0; i < count; i++) {
                 let value = Math.random() * total;
                 const selected = pool.find(entry => (value -= entry.weight) < 0) ?? pool.at(-1);
-                const item = await fromUuid(selected.uuid);
-                if (!isPhysicalItem(item))
-                    throw new Error("COMPENDIUM_CURATOR.InventoryNonPhysical");
-                const { source } = ObjectOverrideResolver.resolveDocument(item);
-                results.push({ uuid: item.uuid, name: source.name, img: source.img,
-                    type: source.type, quantity: await this.roll(custom.quantity ?? settings.quantity) });
+                let selectedItem = itemSources.get(selected.uuid);
+                if (!selectedItem) {
+                    const item = await fromUuid(selected.uuid);
+                    if (!isPhysicalItem(item))
+                        throw new Error("COMPENDIUM_CURATOR.InventoryNonPhysical");
+                    const { source } = ObjectOverrideResolver.resolveDocument(item);
+                    selectedItem = { uuid: item.uuid, name: source.name, img: source.img, type: source.type };
+                    itemSources.set(selected.uuid, selectedItem);
+                }
+                results.push({ ...selectedItem,
+                    quantity: await this.roll(custom.quantity ?? settings.quantity) });
             }
         }
         return combineInventoryResults(results, settings.combine);

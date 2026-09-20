@@ -1719,8 +1719,8 @@ export class TableProfileStorageService {
                     !childId ||
                     childId === profileId ||
                     used.has(childId) ||
-                    profiles?.[childId]
-                        ?.version !== 2
+                    !Object.hasOwn(profiles, childId) ||
+                    profiles[childId]?.version !== 2
                 ) {
                     throw new Error(
                         "INVALID_TABLE_PROFILE_BUNDLE"
@@ -4939,7 +4939,10 @@ export class TableProfileStorageService {
             !sourceFilterGroups ||
             typeof sourceFilterGroups !== "object" ||
             Array.isArray(sourceFilterGroups) ||
-            !sourceProfiles[rootProfileId]
+            !Object.hasOwn(
+                sourceProfiles,
+                rootProfileId
+            )
         ) {
             throw new Error(
                 "INVALID_TABLE_PROFILE_BUNDLE"
@@ -5001,7 +5004,10 @@ export class TableProfileStorageService {
                 const filterGroupId
                 of profile.filterGroupIds ?? []
             ) {
-                if (!sourceFilterGroups[filterGroupId]) {
+                if (!Object.hasOwn(
+                    sourceFilterGroups,
+                    filterGroupId
+                )) {
                     throw new Error(
                         "INVALID_TABLE_PROFILE_BUNDLE"
                     );

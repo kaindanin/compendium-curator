@@ -74,30 +74,14 @@ export function resolveCompendiumIndexEntry(
 
 export function findCompendiumIndexEntry(uuid) {
     const value = String(uuid ?? "").trim();
-
-    if (!value.startsWith("Compendium."))
+    const parts = value.split(".");
+    if (parts.length !== 5 || parts[0] !== "Compendium")
         return null;
-
-    for (const pack of game.packs) {
-        const prefix = `Compendium.${pack.collection}.`;
-
-        if (!value.startsWith(prefix))
-            continue;
-
-        const suffix = value.slice(prefix.length);
-        const documentPrefix = `${pack.documentName}.`;
-
-        if (!suffix.startsWith(documentPrefix))
-            continue;
-
-        const entry = pack.index.get(
-            suffix.slice(documentPrefix.length)
-        );
-
-        return entry ? { pack, entry } : null;
-    }
-
-    return null;
+    const pack = game.packs.get(`${parts[1]}.${parts[2]}`);
+    if (!pack || parts[3] !== pack.documentName || !parts[4])
+        return null;
+    const entry = pack.index?.get(parts[4]);
+    return entry ? { pack, entry } : null;
 }
 
 

@@ -42,12 +42,19 @@ export async function startInventoryFill(targets) {
             await app.regenerateAll();
             return app;
         }
-        const results = await Promise.all(destinations.map(async target => {
+        const results = await Promise.allSettled(destinations.map(async target => {
             const entries = await InventoryFillService.preview(profile);
             return InventoryFillService.apply(target, entries);
         }));
-        const count = results.reduce((total, created) => total + created.length, 0);
-        ui.notifications.info(`${game.i18n.localize("COMPENDIUM_CURATOR.InventoryApplied")}: ${count}`);
+        const count = results.reduce((total, result) =>
+            total + (result.status === "fulfilled" ? result.value.length : 0), 0);
+        if (count) ui.notifications.info(`${game.i18n.localize("COMPENDIUM_CURATOR.InventoryApplied")}: ${count}`);
+        const failures = results.filter(result => result.status === "rejected");
+        if (failures.length) {
+            console.error("Compendium Curator | Fill inventory", ...failures.map(result => result.reason));
+            ui.notifications.error(game.i18n.localize(failures[0].reason?.message ??
+                "COMPENDIUM_CURATOR.InventoryTargetError"));
+        }
     }
     catch (error) {
         console.error("Compendium Curator | Fill inventory", error);

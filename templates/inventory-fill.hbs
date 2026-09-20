@@ -23,9 +23,27 @@
     </fieldset>
     <fieldset><legend>{{localize "COMPENDIUM_CURATOR.InventoryTables"}}</legend>
         <details class="cc-inventory-table-picker"><summary>{{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</summary>
+            <details class="cc-inventory-table-source-picker">
+                <summary>
+                    {{localize "COMPENDIUM_CURATOR.InventoryTableSources"}}
+                    <span class="hint">(<span data-cc-selected-source-count>{{selectedTableSourceCount}}</span>/{{tableSourceCount}})</span>
+                </summary>
+                <div class="cc-inventory-table-source-actions">
+                    <button type="button" data-action="selectAllSources">{{localize "COMPENDIUM_CURATOR.InventorySelectAllSources"}}</button>
+                    <button type="button" data-action="clearSources">{{localize "COMPENDIUM_CURATOR.InventoryClearSources"}}</button>
+                </div>
+                <div class="cc-inventory-table-source-list">
+                    {{#each tableSources}}
+                    <label title="{{name}}">
+                        <input type="checkbox" value="{{id}}" data-table-source {{checked selected}}>
+                        <span>{{name}}</span><small>{{count}}</small>
+                    </label>
+                    {{/each}}
+                </div>
+            </details>
             <input type="search" name="tableSearch" placeholder="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}">
             <select name="tableChoice" size="7" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryTables'}}">
-                {{#each tableGroups}}<optgroup label="{{name}}">{{#each tables}}<option value="{{uuid}}">{{name}}</option>{{/each}}</optgroup>{{/each}}
+                {{#each tableGroups}}<optgroup label="{{name}}" data-source-id="{{id}}" {{#unless selected}}hidden{{/unless}}>{{#each tables}}<option value="{{uuid}}">{{name}}</option>{{/each}}</optgroup>{{/each}}
             </select>
             <button type="button" data-action="addTable"><i class="fas fa-plus"></i> {{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</button>
         </details>

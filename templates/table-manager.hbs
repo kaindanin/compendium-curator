@@ -132,10 +132,7 @@
                                 </div>
 
                                 <div class="cc-table-manager-profile-status">
-                                    {{localize
-                                        "COMPENDIUM_CURATOR.GroupObjectCount"
-                                        count=matchCount
-                                    }}
+                                    {{objectCountLabel}}
                                 </div>
 
                                 <div class="cc-table-manager-profile-menu-wrapper">
@@ -862,10 +859,7 @@
                                                                     "
                                                                 >
                                                                     <span class="hint">
-                                                                        {{localize
-                                                                            "COMPENDIUM_CURATOR.GroupObjectCount"
-                                                                            count=count
-                                                                        }}
+                                                                        {{objectCountLabel}}
                                                                     </span>
 
                                                                     {{#unless enabled}}

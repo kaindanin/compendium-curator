@@ -1,5 +1,6 @@
 import { TableProfileStorageService } from "../services/table-profile-storage-service.js";
 import { StorageService } from "../services/storage-service.js";
+import { formatObjectCount } from "../ui/object-count-label.js";
 import {
     activateDnd5eDocumentEntries,
     prepareDnd5eIndexedEntries
@@ -222,16 +223,19 @@ export class TableManualGroupingApplication
 
         context.profileName = profile.name;
         context.groups = this._draftGroups.map(
-            group => ({
-                ...group,
-                count: entries.filter(entry =>
+            group => {
+                const count = entries.filter(entry =>
                     assignmentByUuid.get(
                         entry.uuid
                     ) === group.key
-                ).length,
-                canRemove:
-                    this._draftGroups.length > 1
-            })
+                ).length;
+                return {
+                    ...group,
+                    count,
+                    objectCountLabel: formatObjectCount(count),
+                    canRemove: this._draftGroups.length > 1
+                };
+            }
         );
         context.entries = entries;
         context.hasEntries = entries.length > 0;

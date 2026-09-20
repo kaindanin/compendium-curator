@@ -18,6 +18,7 @@ import {
 } from "../services/table-content-workspace-service.js";
 
 const PREVIEW_LIMIT = 150;
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
 
 function unique(values) {
     return [...new Set(
@@ -288,10 +289,7 @@ export class TableCategoryContentApplication
                 "Compendium Curator | Error guardando las inclusiones de la categoría.",
                 error
             );
-            ui.notifications.error(game.i18n.lang.startsWith("es")
-                ? "No se pudieron guardar las inclusiones manuales."
-                : "The manual inclusions could not be saved."
-            );
+            ui.notifications.error(localize("ManualInclusionsSaveFailed"));
         }
         finally {
             this._saving = false;

@@ -17,6 +17,7 @@ import {
     getDnd5eDistributionIndexEntry,
     prepareDnd5eIndexedEntries
 } from "../ui/dnd5e-document-list.js";
+import { formatObjectCount } from "../ui/object-count-label.js";
 
 const DIRECT_MODE = "direct";
 const PREVIEW_LIMIT = 150;
@@ -41,6 +42,8 @@ const RARITY_LABELS = {
 function text(es, en) {
     return game.i18n.lang.startsWith("es") ? es : en;
 }
+
+const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
 
 function esc(value) {
     return foundry.utils.escapeHTML(String(value ?? ""));
@@ -539,9 +542,7 @@ function updateCount(inspector, count) {
         ".cc-table-content-object-count"
     );
     if (summary) {
-        summary.textContent = game.i18n.format(
-            "COMPENDIUM_CURATOR.GroupObjectCount", { count }
-        );
+        summary.textContent = formatObjectCount(count);
     }
     const final = inspector.querySelector(
         ".cc-table-filter-group-matches-title strong"
@@ -660,10 +661,7 @@ function replaceModeSelect(application, profileId, row, direct) {
             console.error(
                 "Compendium Curator | Error cambiando el modo de distribución.", error
             );
-            ui.notifications.error(text(
-                "No se pudo cambiar el modo de distribución.",
-                "The distribution mode could not be changed."
-            ));
+            ui.notifications.error(localize("DistributionModeUpdateFailed"));
             replacement.disabled = false;
         }
     });
@@ -732,10 +730,7 @@ function configureDirect(application, profile, profiles, filterGroups, row, prev
                 console.error(
                     "Compendium Curator | Error cambiando la agrupación del contenido directo.", error
                 );
-                ui.notifications.error(text(
-                    "No se pudo cambiar la agrupación de este contenido.",
-                    "This content grouping could not be changed."
-                ));
+                ui.notifications.error(localize("DirectContentGroupingChangeFailed"));
                 select.disabled = false;
             }
         });
