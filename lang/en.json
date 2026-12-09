@@ -1,9 +1,10 @@
 {
   "COMPENDIUM_CURATOR": {
+    "TableRestrictionsPreviewFailed": "Could not evaluate this table’s saved restrictions; preview withheld.",
+    "ContentReasonsRestriction": "Does not match this table’s restrictions",
     "SelectFilteredPendingTableOne": "Select 1 pending table in filter",
     "SelectFilteredTableOne": "Select 1 matching table",
     "GenerateFilteredTableOne": "Generate 1 matching table",
-    "ContentReasonsRestrictionsInactive": "This table has saved browser restrictions that the current generation logic does not apply.",
     "ContentReasonsLinkedHint": "This preview uses the linked tables’ own rules, not those of the table you are editing.",
     "ContentReasonsTableHint": "Shows this table’s own sources. Linked tables have their own rules and previews.",
     "ContentReasonsCategoryHint": "Uses this category’s live filter groups and your draft inclusions and exclusions.",

@@ -495,12 +495,14 @@
                                                     {{localize "COMPENDIUM_CURATOR.GlobalFilters"}}
                                                 </span>
                                                 {{#if inspector.hasGlobalFilters}}
+                                                    {{#unless inspector.restrictionPreviewFailed}}
                                                     <strong>
                                                         {{localize
                                                             "COMPENDIUM_CURATOR.GlobalFilterMatchCount"
                                                             count=inspector.globalFilterMatchCount
                                                         }}
                                                     </strong>
+                                                    {{/unless}}
                                                 {{/if}}
                                             </summary>
 
@@ -597,6 +599,9 @@
                                                                 count=inspector.globalFilterExcludedCount
                                                             }}
                                                         </p>
+                                                    {{/if}}
+                                                    {{#if inspector.restrictionPreviewFailed}}
+                                                        <p class="notification warning" role="note">{{localize "COMPENDIUM_CURATOR.TableRestrictionsPreviewFailed"}}</p>
                                                     {{/if}}
                                                 {{else}}
                                                     <p class="hint">

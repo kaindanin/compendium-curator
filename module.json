@@ -4,12 +4,12 @@
   "description": "Enhance the D&D5e Compendium Browser with entry curation, independent profiles, duplicate detection, source priority, and translation consistency tools.",
   "url": "https://github.com/kaindanin/compendium-curator",
   "manifest": "https://raw.githubusercontent.com/kaindanin/compendium-curator/main/module.json",
-  "download": "https://github.com/kaindanin/compendium-curator/releases/download/v0.6.0/compendium-curator.zip",
-  "version": "0.6.0",
+  "download": "https://github.com/kaindanin/compendium-curator/releases/download/v0.7.0/compendium-curator.zip",
+  "version": "0.7.0",
 
   "compatibility": {
     "minimum": "14",
-    "verified": "14.365"
+    "verified": "14.370"
   },
 
   "relationships": {

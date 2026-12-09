@@ -4,6 +4,9 @@ import { TableGenerationTargetService } from "./table-generation-target-service.
 import {
     TableGenerationFolderService
 } from "./table-generation-folder-service.js";
+import {
+    TABLE_RESTRICTION_POLICY
+} from "./table-restriction-service.js";
 
 const ROOT_NODE_ID = "root";
 const MAX_TABLE_RANGE = 1_000_000;
@@ -561,7 +564,8 @@ async function finalizeGeneration(
     profile,
     root,
     nodes,
-    target
+    target,
+    restrictionsApplied = false
 ) {
     const keepUuids = new Set(
         Object.values(nodes)
@@ -579,7 +583,8 @@ async function finalizeGeneration(
                     generatedRevision:
                         Number(
                             profile.revision ?? 1
-                        )
+                        ),
+                    ...(restrictionsApplied ? { restrictionPolicy: TABLE_RESTRICTION_POLICY } : {})
                 }
             );
 
@@ -799,7 +804,8 @@ export class TableProfileGenerationService {
                         profile,
                         root,
                         nodes,
-                        target
+                        target,
+                        inspector.hasGlobalFilters
                     );
                     }
                 )
@@ -809,7 +815,8 @@ export class TableProfileGenerationService {
     static async generateDirect(
         profile,
         sources,
-        children = []
+        children = [],
+        { restrictionsApplied = false } = {}
     ) {
         if (
             !profile?.id ||
@@ -1070,7 +1077,8 @@ export class TableProfileGenerationService {
                         profile,
                         root,
                         nodes,
-                        target
+                        target,
+                        restrictionsApplied
                     );
                     }
                 )
@@ -1121,7 +1129,8 @@ export class TableProfileGenerationService {
 
     static async generateNested(
         profile,
-        children
+        children,
+        { restrictionsApplied = false } = {}
     ) {
         if (
             !profile?.id ||
@@ -1207,7 +1216,8 @@ export class TableProfileGenerationService {
                         profile,
                         root,
                         nodes,
-                        target
+                        target,
+                        restrictionsApplied
                     );
                     }
                 )

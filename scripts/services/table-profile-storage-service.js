@@ -3774,7 +3774,10 @@ export class TableProfileStorageService {
                     generation?.generatedRevision ??
                     profile.revision ??
                     1
-                )
+                ),
+            ...(generation?.restrictionPolicy
+                ? { restrictionPolicy: Number(generation.restrictionPolicy) }
+                : {})
         };
 
         const normalizedStorage =

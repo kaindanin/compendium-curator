@@ -116,3 +116,16 @@ test("stores legacy direct UUIDs as manual table inclusions", async () => {
         "Compendium.test.items.Item.b"
     ]);
 });
+
+test("records restriction policy on regeneration without changing existing table identifiers", async () => {
+    const generation = {
+        rootUuid: "RollTable.original",
+        nodes: { root: { uuid: "RollTable.original" }, group: { uuid: "RollTable.existing" } },
+        generatedRevision: storage.profiles.shop.revision
+    };
+    await TableProfileStorageService.setGenerationState("shop", generation);
+    const saved = await TableProfileStorageService.setGenerationState("shop", {
+        ...generation, restrictionPolicy: 1
+    });
+    assert.deepEqual(saved.generation, { ...generation, restrictionPolicy: 1 });
+});

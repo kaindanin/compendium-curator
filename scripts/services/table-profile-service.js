@@ -3,6 +3,9 @@ import { CuratorState } from "../state/curator-state.js";
 import {
     getCategoryManualIncludeUuids
 } from "./table-category-content-service.js";
+import {
+    getSavedTableRestrictionFilters
+} from "./table-restriction-service.js";
 
 function serializeValue(value) {
 
@@ -1932,7 +1935,8 @@ export class TableProfileService {
         {
             applyManualIncludes = true,
             applyManualExcludes = true,
-            onDecision = null
+            onDecision = null,
+            restrictionCache = null
         } = {}
     ) {
         const filterGroups =
@@ -2154,6 +2158,8 @@ export class TableProfileService {
             });
         }
 
+        const restrictionMatches = await this.getTableRestrictionMatches(app, profile, restrictionCache);
+        const restrictionExcludedUuids = new Set();
         const manuallyExcludedUuids = new Set();
         const candidatesByUuid = new Map();
         const occurrencesByUuid = new Map();
@@ -2169,6 +2175,12 @@ export class TableProfileService {
                     onDecision?.({ uuid, kind: "manualExclude" });
                     source.candidates.delete(uuid);
                     manuallyExcludedUuids.add(uuid);
+                    continue;
+                }
+                if (restrictionMatches && !restrictionMatches.has(uuid)) {
+                    onDecision?.({ uuid, kind: "restriction", source: source.kind === "category" ? source.name : null });
+                    source.candidates.delete(uuid);
+                    restrictionExcludedUuids.add(uuid);
                 }
             }
 
@@ -2245,15 +2257,29 @@ export class TableProfileService {
             manualIncludedCount,
             manualExcludedCount:
                 manuallyExcludedUuids.size,
-            restrictionExcludedCount:
-                0,
-            hasRestrictions: false,
-            restrictionMatchCount: 0,
+            restrictionExcludedCount: restrictionExcludedUuids.size,
+            hasRestrictions: restrictionMatches !== null,
+            restrictionMatchCount: restrictionMatches ? candidates.length : 0,
             rawUniqueCount:
                 rawCandidatesByUuid.size,
             uniqueCount:
                 candidates.length
         };
+    }
+
+    static async getTableRestrictionMatches(app, profile, restrictionCache = null) {
+        const saved = getSavedTableRestrictionFilters(profile);
+        if (!saved) return null;
+        const filters = compactBrowserFilters(serializeValue(saved));
+        const query = async () => {
+            const matches = await this.getBrowserCandidates(app, filters);
+            return new Set(matches.map(item => item.uuid).filter(Boolean));
+        };
+        if (!restrictionCache) return query();
+
+        const key = JSON.stringify(filters);
+        if (!restrictionCache.has(key)) restrictionCache.set(key, query());
+        return restrictionCache.get(key);
     }
 
     static async getProfilePreview(

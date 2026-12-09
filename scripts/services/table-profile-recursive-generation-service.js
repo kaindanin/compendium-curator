@@ -1,10 +1,15 @@
 import { MODULE_ID } from "../settings.js";
 import { TableProfileStorageService } from "./table-profile-storage-service.js";
 import { TableProfileGenerationService } from "./table-profile-generation-service.js";
+import { TableProfileService } from "./table-profile-service.js";
 import { getActiveTableChildren } from "./table-profile-relations-service.js";
 import {
     buildDirectContentGenerationSources
 } from "./table-manager-direct-content-editor-service.js";
+import {
+    getSavedTableRestrictionFilters,
+    hasUnappliedTableRestrictions
+} from "./table-restriction-service.js";
 
 const MAX_TABLE_RANGE = 1_000_000;
 const WEIGHT_PRECISION = 1000;
@@ -141,6 +146,7 @@ export function profileHasPendingTableDependencies(profile, profiles = TableProf
         if (
             !hasGeneratedRoot(dependency) ||
             Number(dependency.generation?.generatedRevision ?? 0) !== Number(dependency.revision ?? 1) ||
+            hasUnappliedTableRestrictions(dependency) ||
             profileHasPendingTableDependencies(dependency, profiles, next)
         ) return true;
     }
@@ -170,6 +176,7 @@ async function generateRecursive(application, profileId, originalGenerate, state
     let generated;
     let ownContent = false;
     if (profile.type === "content") {
+        const restrictionsApplied = Boolean(getSavedTableRestrictionFilters(profile));
         if (
             profile?.contentLayout?.mode ===
                 "direct"
@@ -180,9 +187,12 @@ async function generateRecursive(application, profileId, originalGenerate, state
                         profile,
                         await buildDirectContentGenerationSources(
                             profile,
-                            application.browserApp
+                            application.browserApp,
+                            undefined,
+                            { restrictionCache: state.restrictionCache }
                         ),
-                        children
+                        children,
+                        { restrictionsApplied }
                     );
             generated.profile =
                 TableProfileStorageService
@@ -196,13 +206,15 @@ async function generateRecursive(application, profileId, originalGenerate, state
         }
 
         try {
-            generated = await originalGenerate.call(application, profile.id);
+            generated = await originalGenerate.call(application, profile.id, state.restrictionCache);
             ownContent = true;
         }
         catch (error) {
             const childOnly = children.length && ["TABLE_PROFILE_NO_OBJECTS", "TABLE_PROFILE_NO_ACTIVE_GROUPS"].includes(error?.message);
             if (!childOnly) throw error;
-            generated = await TableProfileGenerationService.generateNested({ ...profile, type: "nested" }, children);
+            generated = await TableProfileGenerationService.generateNested(
+                { ...profile, type: "nested" }, children, { restrictionsApplied }
+            );
         }
         if (ownContent && children.length && generated?.root) await mergeChildTables(generated.root, profile, children);
     }
@@ -215,21 +227,37 @@ async function generateRecursive(application, profileId, originalGenerate, state
     return generated;
 }
 
-export function generateStoredProfileTablesRecursively(
+export async function generateStoredProfileTablesRecursively(
     application,
     profileId,
     originalGenerate,
-    generated = new Map()
+    generated = new Map(),
+    restrictionCache = new Map()
 ) {
+    const profiles = TableProfileStorageService.getProfiles();
+    const verified = new Set();
+    async function verifyRestrictions(id) {
+        const profile = profiles?.[id];
+        if (!profile || verified.has(id) || generated.has(id)) return;
+        verified.add(id);
+        await TableProfileService.getTableRestrictionMatches(
+            application.browserApp, profile, restrictionCache
+        );
+        for (const child of getActiveTableChildren(profile, profiles))
+            await verifyRestrictions(child.profileId);
+    }
+
+    // Validate browser queries for this tree before writing any table in it.
+    // Recursion then uses the same scoped, per-generation query cache.
+    await verifyRestrictions(profileId);
     return generateRecursive(
         application,
         profileId,
         originalGenerate,
         {
-            profiles:
-                TableProfileStorageService
-                    .getProfiles(),
+            profiles,
             generated,
+            restrictionCache,
             stack: new Set()
         }
     );

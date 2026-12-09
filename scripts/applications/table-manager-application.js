@@ -48,6 +48,10 @@ import {
 import {
     buildDirectContentGenerationSources
 } from "../services/table-manager-direct-content-editor-service.js";
+import {
+    getSavedTableRestrictionFilters,
+    hasUnappliedTableRestrictions
+} from "../services/table-restriction-service.js";
 
 const {
     ApplicationV2,
@@ -2025,6 +2029,7 @@ function buildContentInspector(
             finalUuids.size >
                 sourceAvailableCount,
         excludeZeroPrice,
+        hasGlobalFilters: resolvedContent?.hasRestrictions === true,
         priceExcludedCount,
         hasPriceExcluded:
             priceExcludedCount > 0,
@@ -2056,13 +2061,15 @@ function profileHasPotentialObjects(profile) {
 
 async function generateProfileTables(
     profile,
-    browserApp
+    browserApp,
+    restrictionCache
 ) {
     if (profile.type === "content") {
         const resolved = await TableProfileService
             .resolveLocalContentSources(
                 browserApp,
-                profile
+                profile,
+                { restrictionCache }
             );
         const inspector =
             buildContentInspector(
@@ -2102,8 +2109,10 @@ async function generateProfileTables(
             continue;
         }
 
-        const childInspector =
-            buildContentInspector(childProfile);
+        const childInspector = buildContentInspector(
+            childProfile,
+            await TableProfileService.resolveLocalContentSources(browserApp, childProfile, { restrictionCache })
+        );
 
         if (!childInspector.hasObjects)
             continue;
@@ -2137,7 +2146,8 @@ async function profileNeedsRegeneration(profile) {
 
     if (
         !root ||
-        generatedRevision !== revision
+        generatedRevision !== revision ||
+        hasUnappliedTableRestrictions(profile)
     ) {
         return true;
     }
@@ -2148,16 +2158,16 @@ async function profileNeedsRegeneration(profile) {
     );
 }
 
-async function inspectTableForBatch(profile, hasChildren, browserApp) {
+async function inspectTableForBatch(profile, hasChildren, browserApp, restrictionCache) {
     if (profile.type === "content") {
         if (!hasChildren) {
             if (profile.contentLayout?.mode === "direct") {
-                const sources = await buildDirectContentGenerationSources(profile, browserApp);
+                const sources = await buildDirectContentGenerationSources(profile, browserApp, undefined, { restrictionCache });
                 if (!TableProfileGenerationService.usableDirectSources(sources).length)
                     return { reason: "TableProfileNoObjects" };
             }
             else {
-                const resolved = await TableProfileService.resolveLocalContentSources(browserApp, profile);
+                const resolved = await TableProfileService.resolveLocalContentSources(browserApp, profile, { restrictionCache });
                 const inspector = buildContentInspector(profile, resolved);
                 const blocker = TableProfileGenerationService.contentGenerationBlocker(profile, inspector);
                 if (blocker) return {
@@ -2166,6 +2176,11 @@ async function inspectTableForBatch(profile, hasChildren, browserApp) {
                         : "TableProfileNoObjects"
                 };
             }
+        }
+        else {
+            // Validate scoped rules before batch confirmation even when children
+            // can still provide output if the parent's own sources are empty.
+            await TableProfileService.getTableRestrictionMatches(browserApp, profile, restrictionCache);
         }
     }
     else if (!hasChildren) return { reason: "TableProfileNoActiveChildren" };
@@ -2308,11 +2323,11 @@ export class TableManagerApplication
             new Set();
     }
 
-    async generateStoredProfileTables(profileId, generated) {
+    async generateStoredProfileTables(profileId, generated, restrictionCache) {
         return generateStoredProfileTablesRecursively(
             this,
             profileId,
-            id => {
+            (id, cache) => {
                 const profile =
                     TableProfileStorageService
                         .getProfiles()?.[id];
@@ -2325,10 +2340,12 @@ export class TableManagerApplication
 
                 return generateProfileTables(
                     profile,
-                    this.browserApp
+                    this.browserApp,
+                    cache
                 );
             },
-            generated
+            generated,
+            restrictionCache
         );
     }
 
@@ -2339,13 +2356,14 @@ export class TableManagerApplication
             const ids = [...new Set(profileIds ?? [])];
             const buildPlan = () => {
                 const profiles = TableProfileStorageService.getProfiles();
+                const restrictionCache = new Map();
                 return planTableBatch(ids, {
                     profiles,
                     onlyPending,
                     childrenFor: profile => getActiveTableChildren(profile, profiles)
                         .map(child => child.profileId),
                     isPending: profileNeedsRegeneration,
-                    inspect: (profile, hasChildren) => inspectTableForBatch(profile, hasChildren, this.browserApp)
+                    inspect: (profile, hasChildren) => inspectTableForBatch(profile, hasChildren, this.browserApp, restrictionCache)
                 });
             };
             const plan = await buildPlan();
@@ -2375,6 +2393,7 @@ export class TableManagerApplication
         let failed = 0;
         const profiles = TableProfileStorageService.getProfiles();
         const sharedGenerated = new Map();
+        const restrictionCache = new Map();
 
         for (const profileId of new Set(profileIds ?? [])) {
             const profile = profiles?.[profileId];
@@ -2385,7 +2404,7 @@ export class TableManagerApplication
             }
 
             try {
-                await this.generateStoredProfileTables(profileId, sharedGenerated);
+                await this.generateStoredProfileTables(profileId, sharedGenerated, restrictionCache);
                 generated++;
             }
             catch (error) {
@@ -2534,6 +2553,7 @@ export class TableManagerApplication
                 profile
             ])
         );
+        const storedProfileLookup = Object.fromEntries(storedProfilesById);
         const inspectorProfileIds = new Set(
             this._openContentInspectors
         );
@@ -2571,6 +2591,25 @@ export class TableManagerApplication
                 pendingInspectorIds.push(childId);
             }
         }
+
+        const restrictedPreviews = new Map();
+        const restrictionCache = new Map();
+        if (this._activeTab !== "filters") {
+            for (const id of inspectorProfileIds) {
+                const profile = storedProfilesById.get(id);
+                if (!getSavedTableRestrictionFilters(profile)) continue;
+                try {
+                    restrictedPreviews.set(id, await TableProfileService.resolveLocalContentSources(
+                        this.browserApp, profile, { restrictionCache }
+                    ));
+                }
+                catch (error) {
+                    console.error("Compendium Curator | Table restrictions preview failed.", { id, error });
+                    restrictedPreviews.set(id, null);
+                }
+            }
+        }
+        this._ccRestrictedLocalPreviews = restrictedPreviews;
 
         const profiles = storedProfiles
             .map(profile => {
@@ -2640,7 +2679,7 @@ export class TableManagerApplication
                                         ?.generatedRevision ?? 0
                                 ) !== Number(
                                     childProfile.revision ?? 1
-                                )
+                                ) || hasUnappliedTableRestrictions(childProfile)
                         };
                     })
                     : [];
@@ -2672,12 +2711,10 @@ export class TableManagerApplication
                 const generatedRevision = Number(
                     profile.generation?.generatedRevision ?? 0
                 );
-                const hasPendingDependency =
-                    isNested &&
-                    nestedChildren.some(child =>
-                        child.enabled &&
-                        child.pending
-                    );
+                const hasPendingDependency = profileHasPendingTableDependencies(
+                    profile, storedProfileLookup
+                );
+                const restrictionUpdatePending = hasUnappliedTableRestrictions(profile);
 
                 let statusKey = "TableProfileNeverGenerated";
 
@@ -2685,7 +2722,8 @@ export class TableManagerApplication
                     generatedRevision > 0 &&
                     (
                         generatedRevision < revision ||
-                        hasPendingDependency
+                        hasPendingDependency ||
+                        restrictionUpdatePending
                     )
                 ) {
                     statusKey = "TableProfilePendingChanges";
@@ -2701,11 +2739,32 @@ export class TableManagerApplication
                     `COMPENDIUM_CURATOR.${statusKey}`
                 );
 
+                const hasRestrictionFilters = Boolean(getSavedTableRestrictionFilters(profile));
+                const restrictionPreview = restrictedPreviews.get(profile.id);
+                const restrictionPreviewFailed = restrictedPreviews.has(profile.id) && !restrictionPreview;
                 const inspector =
                     isContent &&
                     inspectorProfileIds.has(profile.id)
-                    ? buildContentInspector(profile)
+                    ? buildContentInspector(profile, restrictionPreview ??
+                        (restrictionPreviewFailed ? { candidates: [] } : null))
                     : null;
+                if (inspector) {
+                    const saved = profile.restrictions ?? profile.globalFilters;
+                    const filterDisplay = hasRestrictionFilters
+                        ? TableProfileService.getFilterDisplayGroups(this.browserApp, saved.browser.filters)
+                        : [];
+                    Object.assign(inspector, {
+                        showRestrictions: true,
+                        hasGlobalFilters: Boolean(saved?.browser),
+                        globalFilterMatchCount: restrictionPreview?.restrictionMatchCount ?? 0,
+                        globalFilterExcludedCount: restrictionPreview?.restrictionExcludedCount ?? 0,
+                        hasGlobalFilterExclusions: (restrictionPreview?.restrictionExcludedCount ?? 0) > 0,
+                        globalFilterBrowserDetails: getGlobalFilterBrowserDetails(this.browserApp, saved),
+                        globalFilterDisplay: filterDisplay,
+                        hasGlobalFilterDisplay: filterDisplay.length > 0,
+                        restrictionPreviewFailed
+                    });
+                }
 
                 const nestedInspector = isNested
                     ? {
@@ -2750,7 +2809,8 @@ export class TableManagerApplication
                     generationPending:
                         generatedRevision === 0 ||
                         generatedRevision !== revision ||
-                        hasPendingDependency,
+                        hasPendingDependency ||
+                        restrictionUpdatePending,
                     generatedTableUuid:
                         profile.generation?.rootUuid ??
                         "",

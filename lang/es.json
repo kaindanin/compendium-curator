@@ -1,9 +1,10 @@
 {
   "COMPENDIUM_CURATOR": {
+    "TableRestrictionsPreviewFailed": "No se pudieron evaluar las restricciones guardadas de esta tabla; no se muestra la vista previa.",
+    "ContentReasonsRestriction": "No cumple las restricciones de esta tabla",
     "SelectFilteredPendingTableOne": "Seleccionar 1 tabla pendiente del filtro",
     "SelectFilteredTableOne": "Seleccionar 1 tabla del filtro",
     "GenerateFilteredTableOne": "Generar 1 tabla del filtro",
-    "ContentReasonsRestrictionsInactive": "Esta tabla tiene restricciones guardadas del navegador que la generación actual no aplica.",
     "ContentReasonsLinkedHint": "Esta vista previa usa las reglas propias de las tablas enlazadas, no las de la tabla que estás editando.",
     "ContentReasonsTableHint": "Muestra las fuentes propias de esta tabla. Las tablas enlazadas tienen sus propias reglas y vistas previas.",
     "ContentReasonsCategoryHint": "Usa los grupos de filtros de esta categoría y tus inclusiones y exclusiones sin guardar.",

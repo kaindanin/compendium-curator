@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.7.0
+
+- Apply saved browser restrictions to a table’s own categories and direct inclusions without changing linked tables. Mark earlier unrestricted results as pending rather than rewriting them.
 - Clarify filtered table batch scope and preview creations, updates, skips, generated destinations and linked dependencies before writing.
 - Review possible duplicates separately, with source information and progress, without selecting ambiguous matches by priority.
 - Add explicit edit, save and cancel controls for modified items, with discard confirmation and matched window titles.

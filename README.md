@@ -124,7 +124,7 @@ The `+` button under **Filter groups** opens an editor synchronized with the Com
 
 Storage migration from v6 to v7 preserves every existing identifier and table relation. Each previous flat Category becomes a Category with one same-named group carrying its criteria, matches, and inclusions unchanged. Migration from v7 to v8 explicitly separates direct objects and converts former Global filters into restrictions. Categories are never merged and no arbitrary grouping is invented. Existing complete backups and table bundles remain importable; new exports use format 3.
 
-Existing **Table restrictions** saved from the Compendium Browser are retained, but this version does not apply those saved restrictions when generating tables. The content review warns when a table has them. Manual exclusions and object rules are separate. Linked tables retain their own content and rules.
+**Table restrictions** saved from the Compendium Browser filter the table’s own categories and direct inclusions when generating. The content review shows entries excluded by a restriction. Linked tables apply their own rules. Previously generated tables with saved restrictions are marked pending and are not rewritten until you choose to regenerate them.
 
 Manager folders are a visual organization. When a table is generated for the first time, that structure is reproduced in the default world or compendium destination. Later updates keep the document in its current location; if the user manually moves it elsewhere, the Manager does not force it back. Technical subtables are stored below the root **Subtables** folder and mirror the Manager organization.
 

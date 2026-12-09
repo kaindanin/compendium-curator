@@ -1374,14 +1374,18 @@ export async function buildDirectContentGenerationSources(
     browserApp,
     filterGroups =
         TableProfileStorageService.getFilterGroups(),
-    { onDecision = null } = {}
+    { onDecision = null, restrictionCache = null } = {}
 ) {
     const resolved = await TableProfileService
         .resolveLocalContentSources(
             browserApp,
             profile,
-            onDecision ? { onDecision } : undefined
+            { onDecision, restrictionCache }
         );
+    return buildDirectContentSourcesFromResolution(profile, resolved, filterGroups, onDecision);
+}
+
+function buildDirectContentSourcesFromResolution(profile, resolved, filterGroups, onDecision) {
     const resolvedFilterGroups = {};
     const resolvedProfile = {
         ...profile,
@@ -1463,12 +1467,29 @@ function tableModeLabel(profile) {
 function buildReadOnlyDirectBranches(
     child,
     filterGroups,
-    childPreview
+    childPreview,
+    resolvedLocalSources = null
 ) {
     const branches = [];
 
+    if (resolvedLocalSources) {
+        for (const source of resolvedLocalSources) {
+            const count = source.groups.filter(group => group.enabled)
+                .reduce((total, group) => total + group.entries.length, 0);
+            branches.push({
+                key: source.key,
+                name: source.name,
+                kind: source.kind,
+                count,
+                weight: source.weight,
+                active: count > 0,
+                share: 0
+            });
+        }
+    }
+
     if (
-        localContentMode(child) ===
+        !resolvedLocalSources && localContentMode(child) ===
             LOCAL_MODE_FLAT
     ) {
         const localEntries = dedupe(
@@ -1531,7 +1552,7 @@ function buildReadOnlyDirectBranches(
         )]
     ) {
         if (
-            localContentMode(child) ===
+            resolvedLocalSources || localContentMode(child) ===
                 LOCAL_MODE_FLAT
         ) {
             break;
@@ -1579,7 +1600,7 @@ function buildReadOnlyDirectBranches(
     }
 
     if (
-        localContentMode(child) ===
+        !resolvedLocalSources && localContentMode(child) ===
             LOCAL_MODE_GROUPED &&
         (child?.directUuids ?? []).length
     ) {
@@ -1671,7 +1692,8 @@ function buildReadOnlyTableView(
     source,
     child,
     filterGroups,
-    childPreview
+    childPreview,
+    resolvedLocalSources
 ) {
     if (!child) {
         return {
@@ -1696,7 +1718,8 @@ function buildReadOnlyTableView(
                 buildReadOnlyDirectBranches(
                     child,
                     filterGroups,
-                    childPreview
+                    childPreview,
+                    resolvedLocalSources
                 )
         };
     }
@@ -3604,11 +3627,16 @@ function enhanceDirectEditor(
         const preview = previews instanceof Map
             ? previews.get(profile.id)
             : null;
+        const restricted = application._ccRestrictedLocalPreviews;
+        const resolveLocalSources = candidate => {
+            if (!restricted?.has(candidate?.id)) return null;
+            const resolution = restricted.get(candidate.id);
+            return resolution
+                ? buildDirectContentSourcesFromResolution(candidate, resolution, filterGroups)
+                : [];
+        };
         const sources = [
-            ...localSources(
-                profile,
-                filterGroups
-            ),
+            ...(resolveLocalSources(profile) ?? localSources(profile, filterGroups)),
             ...tableSources(
                 profile,
                 profiles,
@@ -3639,7 +3667,8 @@ function enhanceDirectEditor(
                     source,
                     source.child,
                     filterGroups,
-                    childPreview
+                    childPreview,
+                    resolveLocalSources(source.child)
                 )
             );
         }

@@ -8,12 +8,13 @@ const reasonKeys = {
     group: "ContentReasonsMatchedGroup",
     manualInclude: "ContentReasonsManualInclude",
     manualExclude: "ContentReasonsManualExclude",
+    restriction: "ContentReasonsRestriction",
     price: "ContentReasonsPrice",
     disabled: "ContentReasonsDisabled",
     unavailable: "ContentReasonsUnavailable"
 };
 const namespace = "COMPENDIUM_CURATOR.";
-const isRejection = kind => ["manualExclude", "price", "disabled", "unavailable"].includes(kind);
+const isRejection = kind => ["manualExclude", "restriction", "price", "disabled", "unavailable"].includes(kind);
 
 function collector() {
     const decisions = new Map();
@@ -39,25 +40,6 @@ export async function explainCategoryContent(browserApp, category) {
     return { included: new Set(resolved.candidates.map(item => item.uuid)), decisions };
 }
 
-/** Saved browser restrictions are not used by the current local resolver.
- * A saved match list is a cache, not evidence that a restriction ran.
- */
-export function hasSavedContentRestrictions(profile) {
-    const fields = (profile?.restrictions ?? profile?.globalFilters)?.browser?.filters;
-    const hasValue = value => {
-        if (typeof value === "string") return value.trim().length > 0;
-        if (value && typeof value === "object") {
-            if (Object.hasOwn(value, "min") || Object.hasOwn(value, "max"))
-                return [value.min, value.max].some(bound =>
-                    bound !== "" && bound != null && Number.isFinite(Number(bound))
-                );
-            return Object.values(value).some(hasValue);
-        }
-        return value === true || (typeof value === "number" && value !== 0);
-    };
-    return hasValue(fields);
-}
-
 /** Uses the same local source resolution and active groups as the source
  * preview. When walking linked tables, evaluate each one's own profile only.
  */
@@ -65,15 +47,14 @@ export async function explainTableContent(browserApp, profile, profiles, categor
     const { decisions, record } = collector();
     const included = new Set();
     const seen = new Set();
-    let hasInactiveRestrictions = false;
+    const restrictionCache = new Map();
     async function visit(table) {
         if (!table || seen.has(table.id)) return;
         seen.add(table.id);
         if (table.type === "content") {
-            hasInactiveRestrictions ||= hasSavedContentRestrictions(table);
             const report = decision => record(decision, table.name);
             const sources = await buildDirectContentGenerationSources(
-                table, browserApp, categories, { onDecision: report }
+                table, browserApp, categories, { onDecision: report, restrictionCache }
             );
             for (const source of sources) {
                 for (const group of source.groups) {
@@ -96,7 +77,7 @@ export async function explainTableContent(browserApp, profile, profiles, categor
         }
     }
     await visit(profile);
-    return { included, decisions, hasInactiveRestrictions };
+    return { included, decisions };
 }
 
 function prepareSection(uuids, decisions) {
@@ -120,7 +101,7 @@ function prepareSection(uuids, decisions) {
     };
 }
 
-export function prepareContentExplanation({ included, decisions, hasInactiveRestrictions }) {
+export function prepareContentExplanation({ included, decisions }) {
     const excluded = [...decisions.keys()].filter(uuid =>
         !included.has(uuid) &&
         [...decisions.get(uuid).values()].some(({ kind }) => isRejection(kind))
@@ -128,7 +109,6 @@ export function prepareContentExplanation({ included, decisions, hasInactiveRest
     return {
         included: prepareSection(included, decisions),
         excluded: prepareSection(excluded, decisions),
-        hasInactiveRestrictions,
         hasExclusions: excluded.length > 0
     };
 }
