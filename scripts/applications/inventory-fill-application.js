@@ -1,8 +1,10 @@
-import { InventoryFillService, INVENTORY_DEFAULT_SETTING, INVENTORY_PROFILES_CHANGED_HOOK, normalizeInventorySearch } from "../services/inventory-fill-service.js";
+import { InventoryFillService, INVENTORY_DEFAULT_SETTING, INVENTORY_PROFILES_CHANGED_HOOK, inventorySearchTerms } from "../services/inventory-fill-service.js";
 import { MODULE_ID } from "../settings.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
+const tableCountLabel = count => count === 1 ? localize("InventoryTableResultOne")
+    : game.i18n.format("COMPENDIUM_CURATOR.InventoryTableResultsCount", { count });
 const blank = () => ({ name: "", tables: [], tableSettings: {}, rolls: "1", quantity: "1", combine: true });
 
 /** Locks only content controls; native window controls must remain usable. */
@@ -21,6 +23,7 @@ export class InventoryFillApplication extends HandlebarsApplicationMixin(Applica
         this.profileId = game.settings.get(MODULE_ID, INVENTORY_DEFAULT_SETTING) || Object.keys(profiles)[0] || "";
         this.profile = profiles[this.profileId] ?? blank();
         this.profile.tableSettings ??= {};
+        this.tableSearch = "";
         this.busy = false;
         this.dirty = false;
     }
@@ -46,21 +49,33 @@ export class InventoryFillApplication extends HandlebarsApplicationMixin(Applica
         this.availableTableSourceIds = new Set(tableChoices.groups.map(group => group.id));
         const selectedTableSources = new Set(Array.isArray(this.profile.tableSources)
             ? this.profile.tableSources : this.availableTableSourceIds);
-        const names = new Map(tableChoices.groups.flatMap(group => group.tables.map(table => [table.uuid, table.name])));
+        const tableByUuid = new Map(tableChoices.groups.flatMap(group => group.tables.map(table => [table.uuid, table])));
         const choices = Object.entries(profiles).map(([id, profile]) => ({ id, name: id === this.profileId ? this.profile.name : profile.name, selected: id === this.profileId }));
         if (!this.profileId && this.profile.name) choices.unshift({ id: "", name: this.profile.name, selected: true });
-        const tableGroups = tableChoices.groups.map(group => ({
-            ...group, selected: selectedTableSources.has(group.id)
-        }));
+        const terms = inventorySearchTerms(this.tableSearch);
+        const assigned = new Set(this.profile.tables);
+        const tableGroups = tableChoices.groups.map(group => {
+            const selected = selectedTableSources.has(group.id);
+            const tables = group.tables.filter(table => !assigned.has(table.uuid)).map(table => ({
+                ...table, matches: terms.every(term => table.searchText.includes(term))
+            }));
+            const matching = selected ? tables.filter(table => table.matches).length : 0;
+            return { ...group, tables, selected, matching, totalCount: group.tables.length };
+        });
+        const matchingTableCount = tableGroups.reduce((total, group) => total + group.matching, 0);
         return { ...context, profile: this.profile, profiles: choices,
-            tableGroups,
+            tableGroups, tableSearch: this.tableSearch, matchingTableCount, matchingTableLabel: tableCountLabel(matchingTableCount),
             tableSources: tableGroups.map(group => ({
-                id: group.id, name: group.name, count: group.tables.length, selected: group.selected
+                id: group.id, name: group.name, count: group.totalCount, selected: group.selected
             })),
             selectedTableSourceCount: tableGroups.filter(group => group.selected).length,
             tableSourceCount: tableGroups.length,
             unavailablePacks: tableChoices.unavailable,
-            sources: this.profile.tables.map(uuid => ({ uuid, name: names.get(uuid) ?? uuid, unavailable: !names.has(uuid), ...this.profile.tableSettings[uuid] })),
+            sources: this.profile.tables.map(uuid => {
+                const table = tableByUuid.get(uuid);
+                return { uuid, name: table?.name ?? uuid, context: table?.context, unavailable: !table,
+                    ...this.profile.tableSettings[uuid] };
+            }),
             isDefault: this.makeDefault ?? (Boolean(this.profileId) && game.settings.get(MODULE_ID, INVENTORY_DEFAULT_SETTING) === this.profileId),
             hasProfile: Boolean(this.profileId), hasDraft: Boolean(this.profile.name), busy: this.busy, isGM: game.user.isGM };
     }
@@ -78,8 +93,16 @@ export class InventoryFillApplication extends HandlebarsApplicationMixin(Applica
             this.dirty = false;
             await this.render();
         });
-        this.element.querySelector('[name="tableSearch"]')?.addEventListener("input", () =>
-            this.filterTableChoices());
+        this.element.querySelector('[name="tableSearch"]')?.addEventListener("input", event => {
+            this.tableSearch = event.target.value;
+            this.filterTableChoices();
+        });
+        const select = this.element.querySelector('[name="tableChoice"]');
+        if (select) {
+            select.selectedIndex = -1;
+            select.addEventListener("change", () => this.updateTableChoice());
+            this.updateTableChoice();
+        }
         for (const control of this.element.querySelectorAll('[data-table-source]')) {
             control.addEventListener("change", () => {
                 this.readSettings();
@@ -118,26 +141,46 @@ export class InventoryFillApplication extends HandlebarsApplicationMixin(Applica
     }
 
     filterTableChoices() {
-        const search = normalizeInventorySearch(
-            this.element.querySelector('[name="tableSearch"]')?.value
-        );
+        const terms = inventorySearchTerms(this.tableSearch);
         const selectedSources = new Set(Array.from(
             this.element.querySelectorAll('[data-table-source]:checked')
         ).map(control => control.value));
+        let matches = 0;
         for (const group of this.element.querySelectorAll('select[name="tableChoice"] optgroup')) {
+            const showSource = selectedSources.has(group.dataset.sourceId);
             let hasMatch = false;
             for (const option of group.children) {
-                option.hidden = !normalizeInventorySearch(
-                    `${group.label} ${option.textContent}`
-                ).includes(search);
-                hasMatch ||= !option.hidden;
+                const show = showSource && terms.every(term => option.dataset.search.includes(term));
+                option.hidden = !show;
+                if (show) { hasMatch = true; matches++; }
             }
-            group.hidden = !selectedSources.has(group.dataset.sourceId) || !hasMatch;
+            group.hidden = !hasMatch;
         }
         const count = this.element.querySelector('[data-cc-selected-source-count]');
         if (count) count.textContent = String(selectedSources.size);
+        const status = this.element.querySelector('[data-cc-table-count]');
+        const message = tableCountLabel(matches);
+        if (status && status.textContent !== message) status.textContent = message;
+        const empty = this.element.querySelector('[data-cc-table-empty]');
+        if (empty) empty.hidden = matches > 0;
+        this.updateTableChoice();
+    }
+
+    updateTableChoice() {
         const select = this.element.querySelector('[name="tableChoice"]');
-        if (select) select.selectedIndex = -1;
+        if (!select) return;
+        let option = select.selectedOptions[0];
+        if (option?.hidden || option?.parentElement?.hidden) {
+            select.selectedIndex = -1;
+            option = null;
+        }
+        const hint = this.element.querySelector('[data-cc-table-context]');
+        if (hint) {
+            hint.textContent = option?.dataset.context ?? "";
+            hint.hidden = !option;
+        }
+        const add = this.element.querySelector('[data-action="addTable"]');
+        if (add) add.disabled = !option || this.busy;
     }
 
     async run(task) {
@@ -171,8 +214,9 @@ export class InventoryFillApplication extends HandlebarsApplicationMixin(Applica
     static async onAddTable() {
         if (this.busy) return;
         this.readSettings();
-        const uuid = this.element.querySelector('[name="tableChoice"]').value;
-        if (!uuid) return;
+        const option = this.element.querySelector('[name="tableChoice"]').selectedOptions[0];
+        if (!option?.value || option.hidden || option.parentElement?.hidden) return;
+        const uuid = option.value;
         if (!this.profile.tables.includes(uuid)) this.profile.tables.push(uuid);
         this.dirty = true;
         await this.render();

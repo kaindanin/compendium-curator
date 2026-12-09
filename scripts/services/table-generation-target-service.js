@@ -349,7 +349,7 @@ export class TableGenerationTargetService {
         return choices;
     }
 
-    static async ensureDefaultPack() {
+    static findDefaultPack() {
         const canonicalId =
             `world.${DEFAULT_PACK_NAME}`;
         const canonical =
@@ -358,12 +358,12 @@ export class TableGenerationTargetService {
         if (isUserRollTablePack(canonical))
             return canonical;
 
-        const existing =
-            this.getCompatiblePacks()
-                .find(pack =>
-                    pack.title ===
-                        DEFAULT_PACK_LABEL
-                );
+        return this.getCompatiblePacks()
+            .find(pack => pack.title === DEFAULT_PACK_LABEL) ?? null;
+    }
+
+    static async ensureDefaultPack() {
+        const existing = this.findDefaultPack();
 
         if (existing)
             return existing;
@@ -535,6 +535,28 @@ export class TableGenerationTargetService {
         return this.resolveSelectedTarget(
             this.getDefaultTarget()
         );
+    }
+
+    static async previewTarget(profile, root) {
+        const existing = await this.getTargetFromDocument(root) ??
+            await this.resolveExistingTarget(profile);
+        const selected = existing ?? this.getDefaultTarget();
+        if (selected.mode === "world")
+            return { ...selected, key: "world" };
+
+        const pack = selected.pack ?? (selected.packId
+            ? game.packs.get(selected.packId)
+            : this.findDefaultPack());
+        if (pack) return {
+            mode: "compendium",
+            packId: pack.collection,
+            pack,
+            key: `pack:${pack.collection}`
+        };
+        if (selected.packId)
+            throw new Error("INVALID_ROLLTABLE_GENERATION_TARGET");
+
+        return { mode: "compendium", key: "pack:new-default" };
     }
 
     static async withWritableTarget(

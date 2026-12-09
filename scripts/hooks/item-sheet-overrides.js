@@ -501,6 +501,7 @@ class ItemSheetOverrideController {
         this._suppressLocalRender = false;
         this._openModifiedOnFirstRender = true;
         this._dirtyControlPaths = new Set();
+        this._editTransition = false;
 
         controllers.set(originalSheet, this);
         originalSheet._ccOverrideController = this;
@@ -624,6 +625,7 @@ class ItemSheetOverrideController {
 
         this.syntheticSheet = this.syntheticDocument.sheet;
         this.syntheticSheet._ccOverrideController = this;
+        this._guardSyntheticClose(this.syntheticSheet);
         this.syntheticSheet._processSubmitData = async (
             _event,
             _form,
@@ -994,6 +996,8 @@ class ItemSheetOverrideController {
             throw error;
         }
 
+        this._synchronizeWindowTitle(this.syntheticSheet);
+
         if (
             options.render !== false &&
             !this._suppressLocalRender &&
@@ -1066,11 +1070,19 @@ class ItemSheetOverrideController {
     }
 
 
-    async show(view) {
+    async show(view, { preserveDraft = false } = {}) {
         if (
             this.disposed ||
             view === this.view ||
-            this.session.editing
+            this.switching
+        ) {
+            return;
+        }
+
+        if (
+            !preserveDraft &&
+            this.session.editing &&
+            !await this._discardEditing({ render: false })
         ) {
             return;
         }
@@ -1109,6 +1121,92 @@ class ItemSheetOverrideController {
     }
 
 
+    _guardSyntheticClose(sheet) {
+        const originalClose = sheet.close;
+        const originalDescriptor = Object.getOwnPropertyDescriptor(sheet, "close");
+        const controller = this;
+
+        const guardedClose = async function (...args) {
+            // Close buttons, Escape and Foundry's application controls all call close().
+            if (controller.switching || controller.disposed)
+                return originalClose.apply(this, args);
+
+            try {
+                return await controller._runEditTransition(async () => {
+                    if (!await controller._discardEditing({ render: false }))
+                        return this;
+
+                    return originalClose.apply(this, args);
+                }) ?? this;
+            }
+            catch (error) {
+                controller._reportEditActionFailure(error);
+                return this;
+            }
+        };
+
+        Object.defineProperty(sheet, "close", {
+            value: guardedClose,
+            configurable: true,
+            writable: true
+        });
+        this._restoreSyntheticClose = () => {
+            if (sheet.close !== guardedClose)
+                return;
+            if (originalDescriptor)
+                Object.defineProperty(sheet, "close", originalDescriptor);
+            else
+                delete sheet.close;
+        };
+    }
+
+
+    async _runEditTransition(operation) {
+        if (this._editTransition || this.disposed)
+            return;
+
+        this._editTransition = true;
+        const root = this.syntheticSheet?.element;
+        const wasInert = root?.inert;
+        if (root)
+            root.inert = true;
+
+        try {
+            return await operation();
+        }
+        finally {
+            if (root)
+                root.inert = wasInert;
+            this._editTransition = false;
+        }
+    }
+
+
+    async _discardEditing({ render = true } = {}) {
+        if (!this.session.editing)
+            return true;
+
+        if (this._hasUnsavedChanges()) {
+            const discard = await foundry.applications.api.DialogV2.confirm({
+                window: { title: localize("ObjectOverrideUnsavedTitle") },
+                content: `<p>${localize("ObjectOverrideDiscardPrompt")}</p>`,
+                modal: true,
+                rejectClose: false,
+                yes: { label: localize("ObjectOverrideDiscard") },
+                no: { label: localize("ObjectOverrideKeepEditing") }
+            });
+            if (discard !== true)
+                return false;
+        }
+
+        if (this.disposed)
+            return false;
+
+        await this.cancelEditing({ render });
+        return true;
+    }
+
+
     async beginEditing() {
         if (this.view !== "modified" || this.session.editing)
             return;
@@ -1144,11 +1242,11 @@ class ItemSheetOverrideController {
     }
 
 
-    _scopedSubmitData(submitData) {
+    _scopedSubmitData(submitData, paths = this._dirtyControlPaths) {
         const scoped = {};
         const form = this.syntheticSheet?.element;
 
-        for (const dirtyPath of this._dirtyControlPaths) {
+        for (const dirtyPath of paths) {
             const path = atomicControlPath(dirtyPath);
             const prepared = ObjectOverridePatchEngine.get(
                 submitData,
@@ -1189,6 +1287,34 @@ class ItemSheetOverrideController {
     }
 
 
+    _readDraftForm() {
+        const sheet = this.syntheticSheet;
+        const form = sheet?.element;
+        const paths = new Set(this._dirtyControlPaths);
+        // ProseMirror may still have the description open without a form change event.
+        if (sheet?.editingDescriptionTarget)
+            paths.add(sheet.editingDescriptionTarget);
+        if (!form || !paths.size)
+            return {};
+
+        const event = new Event("submit", { cancelable: true });
+        const formData = new foundry.applications.ux.FormDataExtended(form);
+        const submitData = sheet._prepareSubmitData(event, form, formData);
+        return this._scopedSubmitData(submitData, paths);
+    }
+
+
+    _hasUnsavedChanges() {
+        try {
+            return this.session.hasUnsavedChanges(this._readDraftForm());
+        }
+        catch {
+            // Do not lose an input just because it has not passed validation yet.
+            return true;
+        }
+    }
+
+
     async applyEditing() {
         if (!this.session.editing)
             return;
@@ -1196,24 +1322,8 @@ class ItemSheetOverrideController {
         this._suppressLocalRender = true;
 
         try {
-            const form = this.syntheticSheet.element;
-            const event = new Event("submit", {
-                cancelable: true
-            });
-            const formData = new foundry.applications.ux
-                .FormDataExtended(form);
-            const submitData = this.syntheticSheet
-                ._prepareSubmitData(
-                    event,
-                    form,
-                    formData
-                );
-
-            const scopedSubmitData = this._scopedSubmitData(
-                submitData
-            );
             await this._applySyntheticUpdate(
-                scopedSubmitData,
+                this._readDraftForm(),
                 { render: false }
             );
             await this._closeStructureEditors();
@@ -1222,19 +1332,21 @@ class ItemSheetOverrideController {
             this._suppressLocalRender = false;
         }
 
-        this._writingOverride = true;
-        try {
-            await ObjectOverrideStorageService.save(
-                this.originalDocument.uuid,
-                this.session.patch,
-                {
-                    documentName:
-                        this.originalDocument.documentName,
-                    documentType: this.originalDocument.type
-                }
-            );
+        if (this.session.hasUnsavedChanges()) {
+            this._writingOverride = true;
+            try {
+                await ObjectOverrideStorageService.save(
+                    this.originalDocument.uuid,
+                    this.session.patch,
+                    {
+                        documentName:
+                            this.originalDocument.documentName,
+                        documentType: this.originalDocument.type
+                    }
+                );
+            }
+            finally { this._writingOverride = false; }
         }
-        finally { this._writingOverride = false; }
         this.session.apply();
         this._dirtyControlPaths.clear();
         this.syntheticSheet.editingDescriptionTarget = null;
@@ -1249,7 +1361,7 @@ class ItemSheetOverrideController {
     }
 
 
-    async cancelEditing() {
+    async cancelEditing({ render = true } = {}) {
         if (!this.session.editing)
             return;
 
@@ -1261,6 +1373,9 @@ class ItemSheetOverrideController {
         );
         this.syntheticSheet.editingDescriptionTarget = null;
         this.syntheticSheet._mode = PLAY_MODE;
+
+        if (!render)
+            return;
 
         const state = captureViewState(this.syntheticSheet);
         await this.syntheticSheet.render({
@@ -1354,26 +1469,38 @@ class ItemSheetOverrideController {
 
 
     _viewSwitchHtml() {
-        const disabled = this.session.editing
-            ? "disabled"
-            : "";
-
         return `
             <div class="cc-item-override-view-switch"
                  data-cc-item-override-view-switch role="group"
                  aria-label="${localize("ObjectOverrideView")}">
                 <button type="button" data-cc-override-view="original"
                     class="unbutton ${this.view === "original" ? "active" : ""}"
-                    aria-pressed="${this.view === "original"}"
-                    ${disabled}>
+                    aria-pressed="${this.view === "original"}">
                     ${localize("ObjectOverrideOriginal")}
                 </button>
                 <button type="button" data-cc-override-view="modified"
                     class="unbutton ${this.view === "modified" ? "active" : ""}"
-                    aria-pressed="${this.view === "modified"}"
-                    ${disabled}>
+                    aria-pressed="${this.view === "modified"}">
                     ${localize("ObjectOverrideModified")}
                 </button>
+            </div>
+        `;
+    }
+
+
+    _editControlsHtml() {
+        const actions = this.session.editing
+            ? [["save", "ObjectOverrideSave"], ["cancel", "ObjectOverrideCancel"]]
+            : [["edit", "ObjectOverrideEdit"]];
+
+        return `
+            <div class="cc-item-override-view-switch cc-item-override-edit-controls"
+                data-cc-override-edit-controls role="group"
+                aria-label="${localize("ObjectOverrideEditActions")}">
+                ${actions.map(([action, key]) => `
+                    <button type="button" data-cc-override-edit-action="${action}"
+                        class="unbutton">${localize(key)}</button>
+                `).join("")}
             </div>
         `;
     }
@@ -1396,6 +1523,9 @@ class ItemSheetOverrideController {
             .querySelector("[data-cc-item-override-view-switch]")
             ?.remove();
         app.element
+            .querySelector("[data-cc-override-edit-controls]")
+            ?.remove();
+        app.element
             .querySelector("[data-cc-override-reset-all]")
             ?.remove();
 
@@ -1410,25 +1540,38 @@ class ItemSheetOverrideController {
             ":scope > .mode-slider"
         );
 
-        if (modeToggle) {
-            modeToggle.insertAdjacentHTML(
-                "beforebegin",
-                this._viewSwitchHtml()
-            );
-
-            if (this.view === "modified") {
-                modeToggle.insertAdjacentHTML(
-                    "afterend",
-                    this._resetAllButtonHtml()
-                );
-            }
+        if (this.view === "modified") {
+            // D&D5e still owns the native sheet modes; only its quick toggle is replaced.
+            modeToggle?.remove();
+            header.insertAdjacentHTML("afterbegin", [
+                this._viewSwitchHtml(),
+                this._editControlsHtml(),
+                this._resetAllButtonHtml()
+            ].join(""));
         }
         else {
-            header.insertAdjacentHTML(
-                "afterbegin",
+            (modeToggle ?? header).insertAdjacentHTML(
+                modeToggle ? "beforebegin" : "afterbegin",
                 this._viewSwitchHtml()
             );
         }
+
+        // Like D&D5e's mode slider, these controls must not start native window drags
+        // or activate the window's double-click-to-minimize handler.
+        for (const control of header.querySelectorAll(
+            "[data-cc-item-override-view-switch], [data-cc-override-edit-controls]"
+        )) {
+            for (const type of ["pointerdown", "dblclick"])
+                control.addEventListener(type, event => event.stopPropagation());
+        }
+    }
+
+
+    _synchronizeWindowTitle(app) {
+        // Foundry only refreshes this on a normal document update with name renderData.
+        const title = app?.element?.querySelector(".window-header .window-title");
+        if (title && title.textContent !== app.title)
+            title.textContent = app.title;
     }
 
 
@@ -1959,7 +2102,8 @@ class ItemSheetOverrideController {
                     paths = [];
                 }
 
-                void this.resetFields(paths);
+                void this._runEditTransition(() => this.resetFields(paths))
+                    .catch(error => this._reportEditActionFailure(error));
                 return;
             }
 
@@ -1970,37 +2114,39 @@ class ItemSheetOverrideController {
             if (resetAll) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                void this.resetAll().catch(error => {
-                    console.error(
-                        `${MODULE_ID} | Item override reset failed`,
-                        error
-                    );
-                    ui.notifications.error(error.message);
-                });
+                void this._runEditTransition(() => this.resetAll())
+                    .catch(error => this._reportEditActionFailure(error));
                 return;
             }
 
-            const viewSwitch = target.closest(
-                "[data-cc-item-override-view-switch]"
+            const viewSwitch = target.closest("[data-cc-override-view]");
+            const editAction = target.closest(
+                "[data-cc-override-edit-action]"
             );
 
-            if (viewSwitch) {
-                const control = target.closest("button");
+            if (viewSwitch || editAction) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (this._editTransition)
+                    return;
 
-                if (control) {
-                    event.preventDefault();
-                    event.stopImmediatePropagation();
-                    void this._onViewSwitchClick(
-                        event,
-                        control
-                    ).catch(error => {
-                        console.error(
-                            `${MODULE_ID} | Item override action failed`,
-                            error
-                        );
-                        ui.notifications.error(error.message);
+                void this._runEditTransition(() => viewSwitch
+                    ? this.show(viewSwitch.dataset.ccOverrideView)
+                    : this._onEditControl(editAction.dataset.ccOverrideEditAction)
+                ).catch(error => this._reportEditActionFailure(error))
+                    .finally(() => {
+                        if (this.disposed)
+                            return;
+
+                        // Keep keyboard focus usable after the old header has been re-rendered.
+                        const sheet = this.view === "modified"
+                            ? this.syntheticSheet
+                            : this.originalSheet;
+                        const selector = viewSwitch
+                            ? "[data-cc-override-view][aria-pressed='true']"
+                            : "[data-cc-override-edit-controls] button";
+                        sheet?.element?.querySelector(selector)?.focus({ preventScroll: true });
                     });
-                }
                 return;
             }
 
@@ -2081,18 +2227,6 @@ class ItemSheetOverrideController {
             if (action === "changeMode") {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-
-                const operation = this.session.editing
-                    ? this.applyEditing()
-                    : this.beginEditing();
-
-                void operation.catch(error => {
-                    console.error(
-                        `${MODULE_ID} | Item override mode change failed`,
-                        error
-                    );
-                    ui.notifications.error(error.message);
-                });
                 return;
             }
 
@@ -2118,15 +2252,18 @@ class ItemSheetOverrideController {
     }
 
 
-    async _onViewSwitchClick(event, target) {
-        const view = target.closest(
-            "[data-cc-override-view]"
-        )?.dataset.ccOverrideView;
-
-        if (view) {
-            event.preventDefault();
-            await this.show(view);
+    async _onEditControl(action) {
+        switch (action) {
+            case "edit": return this.beginEditing();
+            case "save": return this.applyEditing();
+            case "cancel": return this._discardEditing();
         }
+    }
+
+
+    _reportEditActionFailure(error) {
+        console.error(`${MODULE_ID} | Item override action failed`, error);
+        ui.notifications.error(error.message);
     }
 
 
@@ -2143,7 +2280,7 @@ class ItemSheetOverrideController {
 
             if (restoreModified) {
                 Promise.resolve().then(() =>
-                    this.show("modified")
+                    this.show("modified", { preserveDraft: true })
                 ).catch(error => {
                     console.error(
                         `${MODULE_ID} | Modified view restore failed`,
@@ -2174,6 +2311,7 @@ class ItemSheetOverrideController {
         }
 
         this._injectViewSwitch(app);
+        this._synchronizeWindowTitle(app);
         this._configureControls(app);
         this._injectFieldResets(app);
         this._prepareEventGuards(app);
@@ -2247,6 +2385,7 @@ class ItemSheetOverrideController {
         controllers.delete(this.syntheticSheet);
         clearApplicationEditable(this.originalSheet);
         clearApplicationEditable(this.syntheticSheet);
+        this._restoreSyntheticClose?.();
 
         delete this.originalSheet?._ccOverrideController;
         delete this.syntheticSheet?._ccOverrideController;

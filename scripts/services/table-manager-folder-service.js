@@ -581,20 +581,14 @@ function createFolderElement(
                         folders,
                         profiles
                     );
-                const result =
-                    await application.generateProfileBatch(
-                        profileIds,
-                        { onlyPending: true }
-                    );
-                const summary = game.i18n.format(
-                    "COMPENDIUM_CURATOR.VisibleTablesGenerationSummary",
-                    result
-                );
-
-                if (result.failed)
-                    ui.notifications.warn(summary);
-                else
-                    ui.notifications.info(summary);
+                try {
+                    if (!(await application.reviewAndGenerateProfileBatch(
+                        profileIds, { onlyPending: true }
+                    ))) return;
+                }
+                finally {
+                    if (button.isConnected) button.disabled = false;
+                }
             }
             else if (action === "rename") {
                 const newName = await requestFolderName({

@@ -4,11 +4,30 @@ import {
 import {
     TableGenerationFolderService
 } from "./table-generation-folder-service.js";
+import {
+    getFilteredTableElements
+} from "./table-manager-batch-review-service.js";
 
-function visibleProfiles(application) {
-    return [...application.element.querySelectorAll(
-        ".cc-table-manager-profile[data-profile-id]"
-    )].filter(element => !element.hidden);
+function updateFilterScopeUi(application) {
+    if (application._activeTab === "filters") return;
+    const element = application.element;
+    const matches = getFilteredTableElements(element);
+    const pending = matches.filter(row => row.dataset.ccGenerationPending === "true");
+    const buttons = [
+        ['[data-action="generateVisibleProfiles"]', "GenerateFilteredTableCount", matches.length, false],
+        ['[data-cc-bulk-action="selectVisible"]', "SelectFilteredTableCount", matches.length, true],
+        ['[data-cc-bulk-action="selectPending"]', "SelectFilteredPendingTableCount", pending.length, true]
+    ];
+    for (const [selector, key, count, showLabel] of buttons) {
+        const button = element.querySelector(selector);
+        if (!button) continue;
+        const label = game.i18n.format(`COMPENDIUM_CURATOR.${count === 1 ? key.replace(/Count$/, "One") : key}`, { count });
+        button.disabled = !count;
+        button.setAttribute("aria-label", label);
+        button.title = label;
+        const text = button.querySelector("[data-cc-filtered-count]");
+        if (text) text.textContent = showLabel ? label : String(count);
+    }
 }
 
 function updateSelectionUi(application) {
@@ -117,14 +136,14 @@ async function runAction(application, action, target) {
     const selected = application._ccSelectedProfileIds;
 
     if (action === "selectVisible") {
-        for (const element of visibleProfiles(application))
+        for (const element of getFilteredTableElements(application.element))
             selected.add(element.dataset.profileId);
         updateSelectionUi(application);
         return;
     }
 
     if (action === "selectPending") {
-        for (const element of visibleProfiles(application)) {
+        for (const element of getFilteredTableElements(application.element)) {
             if (element.dataset.ccGenerationPending === "true")
                 selected.add(element.dataset.profileId);
         }
@@ -145,14 +164,13 @@ async function runAction(application, action, target) {
     target.disabled = true;
 
     if (action === "generateSelected") {
-        const result = await application.generateProfileBatch(profileIds);
-        const summary = game.i18n.format(
-            "COMPENDIUM_CURATOR.VisibleTablesGenerationSummary",
-            result
-        );
-        if (result.failed) ui.notifications.warn(summary);
-        else ui.notifications.info(summary);
-        await application.render({ force: true });
+        try {
+            if (await application.reviewAndGenerateProfileBatch(profileIds))
+                await application.render({ force: true });
+        }
+        finally {
+            if (target.isConnected) updateSelectionUi(application);
+        }
     }
     else if (action === "moveSelected") {
         const folderId = await chooseFolder();
@@ -256,12 +274,18 @@ function installSelection(application, element) {
     toolbar.dataset.ccBulkToolbar = "true";
     const count = document.createElement("strong");
     count.dataset.ccSelectionCount = "true";
+    count.setAttribute("aria-live", "polite");
+    const selectFiltered = createButton("selectVisible", "fas fa-check-double", "");
+    const selectFilteredPending = createButton("selectPending", "fas fa-clock-rotate-left", "");
+    for (const button of [selectFiltered, selectFilteredPending]) {
+        const label = document.createElement("span");
+        label.dataset.ccFilteredCount = "true";
+        button.append(label);
+    }
     toolbar.append(
         count,
-        createButton("selectVisible", "fas fa-check-double",
-            game.i18n.localize("COMPENDIUM_CURATOR.SelectVisibleTables")),
-        createButton("selectPending", "fas fa-clock-rotate-left",
-            game.i18n.localize("COMPENDIUM_CURATOR.SelectPendingTables")),
+        selectFiltered,
+        selectFilteredPending,
         createButton("clearSelection", "fas fa-xmark",
             game.i18n.localize("COMPENDIUM_CURATOR.ClearSelection")),
         createButton("generateSelected", "fas fa-wand-magic-sparkles",
@@ -288,9 +312,13 @@ function installSelection(application, element) {
     });
     list.before(toolbar);
     updateSelectionUi(application);
+    updateFilterScopeUi(application);
 }
 
 export function registerTableManagerBulkActions() {
+    Hooks.on("filterTableManagerApplication", application => {
+        if (game.user.can("SETTINGS_MODIFY")) updateFilterScopeUi(application);
+    });
     Hooks.on("renderTableManagerApplication", (application, element) => {
         if (!game.user.can("SETTINGS_MODIFY"))
             return;

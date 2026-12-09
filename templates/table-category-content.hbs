@@ -125,6 +125,15 @@
                     {{{exclusionsHtml}}}
                 </div>
             </details>
+            <details class="cc-table-profile-editor-section" data-cc-category-content-key="reasons" {{#if reasonsOpen}}open{{/if}}>
+                <summary class="cc-table-section-summary">
+                    <span><i class="fas fa-chevron-down"></i> <i class="fas fa-circle-info"></i> {{localize "COMPENDIUM_CURATOR.ContentReasonsTitle"}}</span>
+                </summary>
+                <div class="cc-content-section-body">
+                    <p class="hint">{{localize "COMPENDIUM_CURATOR.ContentReasonsCategoryHint"}}</p>
+                    {{#if reasonsError}}<p class="hint">{{reasonsError}}</p>{{else}}{{{reasonsHtml}}}{{/if}}
+                </div>
+            </details>
         {{else}}
             <p class="hint">{{localize "COMPENDIUM_CURATOR.NoFilterGroups"}}</p>
         {{/if}}

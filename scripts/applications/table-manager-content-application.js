@@ -2,7 +2,12 @@ import { TableProfileDirectObjectsApplication } from "./table-profile-direct-obj
 import { TableProfileStorageService } from "../services/table-profile-storage-service.js";
 import { StorageService } from "../services/storage-service.js";
 import { canUseTableChild, getTableChildren } from "../services/table-profile-relations-service.js";
-import { categoryContentUuids, tableContentUuids, saveTableContent } from "../services/table-content-workspace-service.js";
+import { categoryContentUuids, saveTableContent } from "../services/table-content-workspace-service.js";
+import {
+    explainCategoryContent,
+    explainTableContent,
+    renderContentExplanation
+} from "../services/table-content-reasons-service.js";
 import { prepareDnd5eIndexedEntries } from "../ui/dnd5e-document-list.js";
 
 function text(es, en) { return game.i18n.lang.startsWith("es") ? es : en; }
@@ -15,7 +20,6 @@ function sortByName(entries) {
 }
 const template = name => ({
     "table-manager-content": "modules/compendium-curator/templates/table-manager-content.hbs",
-    "table-content-preview": "modules/compendium-curator/templates/table-content-preview.hbs",
     "table-profile-direct-objects": "modules/compendium-curator/templates/table-profile-direct-objects.hbs",
     "table-profile-exclusions": "modules/compendium-curator/templates/table-profile-exclusions.hbs"
 })[name];
@@ -49,7 +53,7 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
     static PARTS = { body: { template: template("table-manager-content") } };
 
     _categoryPreview(category) {
-        const key = `category:${category.id}`;
+        const key = `category-uuids:${category.id}`;
         if (!this._previewCache.has(key))
             this._previewCache.set(key, categoryContentUuids(this.browserApp, category));
         return this._previewCache.get(key);
@@ -62,14 +66,12 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
         try {
             if (!this._previewCache.has(key)) {
                 this._previewCache.set(key, kind === "category"
-                    ? categoryContentUuids(this.browserApp, source)
-                    : tableContentUuids(this.browserApp, source.id, profiles, categories));
+                    ? explainCategoryContent(this.browserApp, source)
+                    : explainTableContent(this.browserApp, source, profiles, categories, { linked: true }));
             }
-            const entries = prepareDnd5eIndexedEntries(await this._previewCache.get(key));
-            row.count = entries.length;
-            row.previewHtml = await foundry.applications.handlebars.renderTemplate(
-                template("table-content-preview"), { entries, key }
-            );
+            const { count, html } = await renderContentExplanation(await this._previewCache.get(key), key);
+            row.count = count;
+            row.previewHtml = html;
         }
         catch (error) {
             this._previewCache.delete(key);
@@ -102,7 +104,7 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
             "Marca objetos para excluirlos de esta tabla. Seguirán visibles en gris: no se ocultan en Curator ni se alteran las tablas enlazadas.",
             "Check objects to exclude them from this table. They remain visible in gray: this does not hide them in Curator or alter linked tables."
         );
-        for (const key of ["categories", "tables", "inclusions", "exclusions"])
+        for (const key of ["categories", "tables", "inclusions", "exclusions", "reasons"])
             context[`${key}Open`] = this._expanded.has(key);
         context.groups = context.supportsLocalContent ? await Promise.all(sortByName(Object.values(categories)).map(async category => ({
             ...await this._previewRow("category", category, profiles, categories),
@@ -138,6 +140,23 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
                 template("table-profile-exclusions"), { embedded: true, candidates, hasCandidates: candidates.length > 0 }
             );
         }
+        if (context.reasonsOpen && context.supportsLocalContent) {
+            try {
+                const draft = {
+                    ...profile,
+                    filterGroupIds: [...this._categoryIds],
+                    filterGroups: [...this._categoryIds].map(id => categories[id]).filter(Boolean),
+                    directUuids: this._selection.values(),
+                    manualExcludes: [...this._excluded]
+                };
+                const trace = await explainTableContent(this.browserApp, draft, profiles, categories);
+                context.reasonsHtml = (await renderContentExplanation(trace, "table-reasons")).html;
+            }
+            catch (error) {
+                console.error("Compendium Curator | Table explanation failed.", error);
+                context.reasonsError = localize("ContentPreviewLoadFailed");
+            }
+        }
         return context;
     }
 
@@ -149,7 +168,7 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
                 const wasOpen = this._expanded.has(key);
                 if (details.open) this._expanded.add(key);
                 else this._expanded.delete(key);
-                if (details.open && !wasOpen && (key.includes(":") || key === "exclusions"))
+                if (details.open && !wasOpen && (key.includes(":") || key === "exclusions" || key === "reasons"))
                     void this.render({ force: true });
             });
         }
@@ -170,6 +189,8 @@ export class TableManagerContentApplication extends TableProfileDirectObjectsApp
                 else this._excluded.delete(control.dataset.uuid);
                 control.closest(".cc-dnd5e-document-entry")?.classList.toggle("cc-hidden-entry", selected);
                 this.element.querySelector("[data-cc-excluded-count]").textContent = this._excluded.size;
+                if (this._expanded.has("reasons"))
+                    void this.render({ force: true });
             });
         }
         for (const element of this.element.querySelectorAll("[data-cc-scroll-key]"))

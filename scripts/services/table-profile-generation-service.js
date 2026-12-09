@@ -648,6 +648,26 @@ export class TableProfileGenerationService {
         return deleted;
     }
 
+    static contentGenerationBlocker(profile, inspector) {
+        if (!inspector?.hasObjects)
+            return "TABLE_PROFILE_NO_OBJECTS";
+        if (inspector.isGrouped && !inspector.isGroupingNone &&
+            !buildGroupedNodes(profile, inspector).some(node => node.enabled))
+            return "TABLE_PROFILE_NO_ACTIVE_GROUPS";
+        return null;
+    }
+
+    static usableDirectSources(sources) {
+        return (Array.isArray(sources) ? sources : [])
+            .map(source => ({
+                ...source,
+                groups: (Array.isArray(source?.groups) ? source.groups : [])
+                    .filter(group => group?.enabled !== false &&
+                        Array.isArray(group?.entries) && group.entries.length > 0)
+            }))
+            .filter(source => source?.key && source.groups.length > 0);
+    }
+
     static async generate(profile, inspector) {
         if (
             !profile?.id ||
@@ -658,11 +678,8 @@ export class TableProfileGenerationService {
             );
         }
 
-        if (!inspector?.hasObjects) {
-            throw new Error(
-                "TABLE_PROFILE_NO_OBJECTS"
-            );
-        }
+        const blocker = this.contentGenerationBlocker(profile, inspector);
+        if (blocker) throw new Error(blocker);
 
         const target =
             await TableGenerationTargetService
@@ -690,12 +707,6 @@ export class TableProfileGenerationService {
                             groupNodes.filter(
                                 node => node.enabled
                             );
-
-                        if (!activeGroupNodes.length) {
-                            throw new Error(
-                                "TABLE_PROFILE_NO_ACTIVE_GROUPS"
-                            );
-                        }
 
                         for (
                             const [index, node]
@@ -809,25 +820,7 @@ export class TableProfileGenerationService {
             );
         }
 
-        const activeSources = (
-            Array.isArray(sources)
-                ? sources
-                : []
-        ).map(source => ({
-            ...source,
-            groups: (
-                Array.isArray(source?.groups)
-                    ? source.groups
-                    : []
-            ).filter(group =>
-                group?.enabled !== false &&
-                Array.isArray(group?.entries) &&
-                group.entries.length > 0
-            )
-        })).filter(source =>
-            source?.key &&
-            source.groups.length > 0
-        );
+        const activeSources = this.usableDirectSources(sources);
         const activeChildren = (
             Array.isArray(children)
                 ? children

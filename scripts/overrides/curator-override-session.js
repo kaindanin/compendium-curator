@@ -77,6 +77,23 @@ export class CuratorOverrideSession {
     }
 
 
+    hasUnsavedChanges(pendingValues = {}) {
+        this._assertOpen();
+        if (!this._editing)
+            return false;
+
+        let candidate = this._workingSource;
+        for (const [path, value] of Object.entries(pendingValues)) {
+            candidate = ObjectOverridePatchEngine.set(candidate, path, value);
+        }
+
+        return !ObjectOverridePatchEngine.equals(
+            this._editBaseline,
+            candidate
+        );
+    }
+
+
     _assertOpen() {
         if (this._disposed)
             throw new Error("The Object Override session is closed.");

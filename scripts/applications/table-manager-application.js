@@ -31,6 +31,23 @@ import {
     getCategoryAllUuids,
     getCategoryManualIncludeUuids
 } from "../services/table-category-content-service.js";
+import {
+    confirmTableBatch,
+    getFilteredTableElements,
+    planTableBatch
+} from "../services/table-manager-batch-review-service.js";
+import {
+    TableGenerationTargetService
+} from "../services/table-generation-target-service.js";
+import {
+    TableGenerationFolderService
+} from "../services/table-generation-folder-service.js";
+import {
+    getActiveTableChildren
+} from "../services/table-profile-relations-service.js";
+import {
+    buildDirectContentGenerationSources
+} from "../services/table-manager-direct-content-editor-service.js";
 
 const {
     ApplicationV2,
@@ -2131,6 +2148,46 @@ async function profileNeedsRegeneration(profile) {
     );
 }
 
+async function inspectTableForBatch(profile, hasChildren, browserApp) {
+    if (profile.type === "content") {
+        if (!hasChildren) {
+            if (profile.contentLayout?.mode === "direct") {
+                const sources = await buildDirectContentGenerationSources(profile, browserApp);
+                if (!TableProfileGenerationService.usableDirectSources(sources).length)
+                    return { reason: "TableProfileNoObjects" };
+            }
+            else {
+                const resolved = await TableProfileService.resolveLocalContentSources(browserApp, profile);
+                const inspector = buildContentInspector(profile, resolved);
+                const blocker = TableProfileGenerationService.contentGenerationBlocker(profile, inspector);
+                if (blocker) return {
+                    reason: blocker === "TABLE_PROFILE_NO_ACTIVE_GROUPS"
+                        ? "TableProfileNoActiveGroups"
+                        : "TableProfileNoObjects"
+                };
+            }
+        }
+    }
+    else if (!hasChildren) return { reason: "TableProfileNoActiveChildren" };
+
+    const root = await TableProfileGenerationService.getRootTable(profile);
+    const target = await TableGenerationTargetService.previewTarget(profile, root);
+    const updating = TableGenerationTargetService.documentBelongsToTarget(root, target);
+    const destination = target.mode === "world"
+        ? game.i18n.localize("COMPENDIUM_CURATOR.BatchTableReviewWorld")
+        : target.pack?.title ??
+            game.i18n.localize("COMPENDIUM_CURATOR.BatchTableReviewNewCompendium");
+    return {
+        action: updating ? "update" : "create",
+        destination: [
+            destination,
+            ...TableGenerationFolderService.previewRootFolderPath(profile, updating ? root : null, target)
+        ].join(" / "),
+        targetKey: target.key,
+        rootUuid: updating ? root.uuid : null
+    };
+}
+
 async function prepareProfileTableForUse(
     application,
     profileId
@@ -2251,7 +2308,7 @@ export class TableManagerApplication
             new Set();
     }
 
-    async generateStoredProfileTables(profileId) {
+    async generateStoredProfileTables(profileId, generated) {
         return generateStoredProfileTablesRecursively(
             this,
             profileId,
@@ -2270,18 +2327,54 @@ export class TableManagerApplication
                     profile,
                     this.browserApp
                 );
-            }
+            },
+            generated
         );
     }
 
-    async generateProfileBatch(
-        profileIds,
-        { onlyPending = false } = {}
-    ) {
+    async reviewAndGenerateProfileBatch(profileIds, { onlyPending = false } = {}) {
+        if (this._ccReviewingTableBatch) return null;
+        this._ccReviewingTableBatch = true;
+        try {
+            const ids = [...new Set(profileIds ?? [])];
+            const buildPlan = () => {
+                const profiles = TableProfileStorageService.getProfiles();
+                return planTableBatch(ids, {
+                    profiles,
+                    onlyPending,
+                    childrenFor: profile => getActiveTableChildren(profile, profiles)
+                        .map(child => child.profileId),
+                    isPending: profileNeedsRegeneration,
+                    inspect: (profile, hasChildren) => inspectTableForBatch(profile, hasChildren, this.browserApp)
+                });
+            };
+            const plan = await buildPlan();
+            if (!(await confirmTableBatch(plan))) return null;
+
+            const currentPlan = await buildPlan();
+            if (JSON.stringify(currentPlan) !== JSON.stringify(plan)) {
+                ui.notifications.warn(game.i18n.localize("COMPENDIUM_CURATOR.BatchTableReviewStale"));
+                return null;
+            }
+
+            const result = await this.generateProfileBatch(plan.roots);
+            result.skipped += ids.length - plan.roots.length;
+            const summary = game.i18n.format("COMPENDIUM_CURATOR.VisibleTablesGenerationSummary", result);
+            if (result.failed) ui.notifications.warn(summary);
+            else ui.notifications.info(summary);
+            return result;
+        }
+        finally {
+            this._ccReviewingTableBatch = false;
+        }
+    }
+
+    async generateProfileBatch(profileIds) {
         let generated = 0;
         let skipped = 0;
         let failed = 0;
         const profiles = TableProfileStorageService.getProfiles();
+        const sharedGenerated = new Map();
 
         for (const profileId of new Set(profileIds ?? [])) {
             const profile = profiles?.[profileId];
@@ -2292,15 +2385,7 @@ export class TableManagerApplication
             }
 
             try {
-                if (
-                    onlyPending &&
-                    !(await profileNeedsRegeneration(profile))
-                ) {
-                    skipped++;
-                    continue;
-                }
-
-                await this.generateStoredProfileTables(profileId);
+                await this.generateStoredProfileTables(profileId, sharedGenerated);
                 generated++;
             }
             catch (error) {
@@ -5030,47 +5115,25 @@ export class TableManagerApplication
         if (this._activeTab === "filters")
             return;
 
-        const profileIds = [
-            ...new Set(
-                Array.from(
-                    this.element.querySelectorAll(
-                        ".cc-table-manager-profile[data-profile-id]"
-                    )
-                )
-                    .filter(element => !element.hidden)
-                    .map(element =>
-                        element.dataset.profileId
-                    )
-                    .filter(Boolean)
-            )
-        ];
+        const profileIds = getFilteredTableElements(this.element)
+            .map(element => element.dataset.profileId);
 
         if (!profileIds.length)
             return;
 
         target.disabled = true;
 
-        const { generated, skipped, failed } =
-            await this.generateProfileBatch(profileIds);
-
-        const summary = game.i18n.format(
-            "COMPENDIUM_CURATOR.VisibleTablesGenerationSummary",
-            {
-                generated,
-                skipped,
-                failed
-            }
-        );
-
-        if (failed > 0)
-            ui.notifications.warn(summary);
-        else
-            ui.notifications.info(summary);
-
-        await this.render({ force: true });
-
-        if (target.isConnected)
-            target.disabled = false;
+        try {
+            if (await this.reviewAndGenerateProfileBatch(profileIds))
+                await this.render({ force: true });
+        }
+        catch (error) {
+            console.error("Compendium Curator | Table batch review failed.", error);
+            ui.notifications.error(game.i18n.localize("COMPENDIUM_CURATOR.BulkTableOperationFailed"));
+        }
+        finally {
+            if (target.isConnected) target.disabled = false;
+        }
     }
 
     static async #onOpenGeneratedTable(event, target) {

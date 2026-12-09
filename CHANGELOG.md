@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Clarify filtered table batch scope and preview creations, updates, skips, generated destinations and linked dependencies before writing.
+- Review possible duplicates separately, with source information and progress, without selecting ambiguous matches by priority.
+- Add explicit edit, save and cancel controls for modified items, with discard confirmation and matched window titles.
+- Separate the GM's editing profile from the public profile and confirm changes that affect players.
+- Explain content inclusion and exclusion, improve inventory table search and identify how many units a preview will add and where.
+
 ## 0.6.0
 
 ### New

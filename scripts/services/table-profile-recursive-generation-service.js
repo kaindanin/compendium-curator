@@ -218,7 +218,8 @@ async function generateRecursive(application, profileId, originalGenerate, state
 export function generateStoredProfileTablesRecursively(
     application,
     profileId,
-    originalGenerate
+    originalGenerate,
+    generated = new Map()
 ) {
     return generateRecursive(
         application,
@@ -228,7 +229,7 @@ export function generateStoredProfileTablesRecursively(
             profiles:
                 TableProfileStorageService
                     .getProfiles(),
-            generated: new Map(),
+            generated,
             stack: new Set()
         }
     );

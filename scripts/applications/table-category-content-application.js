@@ -16,6 +16,10 @@ import {
 import {
     categoryContentUuids
 } from "../services/table-content-workspace-service.js";
+import {
+    explainCategoryContent,
+    renderContentExplanation
+} from "../services/table-content-reasons-service.js";
 
 const PREVIEW_LIMIT = 150;
 const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
@@ -122,6 +126,7 @@ export class TableCategoryContentApplication
         context.groupsOpen = this._expanded.has("groups");
         context.inclusionsOpen = this._expanded.has("inclusions");
         context.exclusionsOpen = this._expanded.has("exclusions");
+        context.reasonsOpen = this._expanded.has("reasons");
         this._excluded ??= new Set(category.manualExcludes ?? []);
         context.groups = sortByName(category.groups ?? []).map(group => {
             const key = `group:${group.id}`;
@@ -182,6 +187,21 @@ export class TableCategoryContentApplication
             );
         }
 
+        if (context.reasonsOpen) {
+            try {
+                const trace = await explainCategoryContent(this.browserApp, {
+                    ...category,
+                    manualIncludes: this._selection.values(),
+                    manualExcludes: [...this._excluded]
+                });
+                context.reasonsHtml = (await renderContentExplanation(trace, "category-reasons")).html;
+            }
+            catch (error) {
+                console.error("Compendium Curator | Category explanation failed.", error);
+                context.reasonsError = localize("ContentPreviewLoadFailed");
+            }
+        }
+
         return context;
     }
 
@@ -201,7 +221,7 @@ export class TableCategoryContentApplication
                     this._expanded.delete(key);
 
                 if (details.open && !wasOpen && (
-                    key.startsWith("group:") || key === "exclusions"
+                    key.startsWith("group:") || key === "exclusions" || key === "reasons"
                 ))
                     void this.render({ force: true });
             });
@@ -232,6 +252,8 @@ export class TableCategoryContentApplication
                 const count = this.element.querySelector("[data-cc-excluded-count]");
                 if (count)
                     count.textContent = this._excluded.size;
+                if (this._expanded.has("reasons"))
+                    void this.render({ force: true });
             });
         }
 

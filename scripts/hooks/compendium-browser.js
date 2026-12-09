@@ -17,11 +17,16 @@ import {
 import {
     installCompendiumBrowserOverrideFiltering
 } from "../overrides/object-override-filter-projection.js";
+import {
+    findPossibleDuplicateGroups,
+    preferredReviewDuplicate
+} from "../services/duplicate-review-service.js";
 
 const openCompendiumBrowsers = new Set();
 const duplicateIdentityCache = new Map();
 const duplicateTranslationCache = new Map();
 const duplicateTranslatedNameCache = new Map();
+const duplicateReviewIdentityCache = new Map();
 const PROFILE_DIALOG_CLASSES = [ "cc-profile-dialog" ];
 
 function canCurate() {
@@ -226,6 +231,10 @@ function onRenderCompendiumBrowser(app) {
     app._ccDuplicatesOnly ??= false;
     app._ccDuplicatesReady ??= false;
     app._ccDuplicateUuids ??= new Set();
+    app._ccPossibleDuplicatesOnly ??= false;
+    app._ccPossibleDuplicateUuids ??= new Set();
+    app._ccPossibleDuplicateGroupByUuid ??= new Map();
+    app._ccPossiblePreferredUuids ??= new Set();
     app._ccTranslationConflictsOnly ??= false;
     app._ccTranslationConflictUuids ??= new Set();
     app._ccDuplicateGeneration ??= 0;
@@ -529,10 +538,13 @@ function updateItem(app, item) {
     const hiddenByDuplicates =
         app._ccDuplicatesOnly &&
         app._ccDuplicatesReady &&
-        !app._ccDuplicateUuids.has(uuid);
+        !(app._ccPossibleDuplicatesOnly
+            ? app._ccPossibleDuplicateUuids
+            : app._ccDuplicateUuids).has(uuid);
 
     const hiddenByTranslationConflict =
         app._ccDuplicatesOnly &&
+        !app._ccPossibleDuplicatesOnly &&
         app._ccTranslationConflictsOnly &&
         app._ccDuplicatesReady &&
         !app._ccTranslationConflictUuids.has(uuid);
@@ -541,6 +553,8 @@ function updateItem(app, item) {
         hiddenByProfile ||
         hiddenByDuplicates ||
         hiddenByTranslationConflict;
+
+    updatePossibleDuplicateItem(app, item, uuid);
 
     if (!canCurate() || !app._ccCuratorMode)
         return;
@@ -576,6 +590,35 @@ function updateItem(app, item) {
 
     controls?.appendChild(checkbox);
 
+}
+
+function updatePossibleDuplicateItem(app, item, uuid) {
+    let hint = item.querySelector(".cc-possible-duplicate-meta");
+    if (!app._ccDuplicatesReady || !app._ccPossibleDuplicatesOnly || item.hidden) {
+        hint?.remove();
+        return;
+    }
+
+    const data = duplicateReviewIdentityCache.get(uuid);
+    const host = item.querySelector(".item-name .name");
+    if (!data || !host) return;
+
+    const source = getDuplicateSourceInfo(uuid)?.title ?? game.world.title;
+    const preferred = app._ccPossiblePreferredUuids.has(uuid);
+    const metadata = format("DuplicateOriginalSource", { name: data.originalName, source });
+    const label = preferred
+        ? `${metadata} · ${localize("DuplicateSourcePreferred")}`
+        : metadata;
+
+    if (!hint) {
+        hint = document.createElement("small");
+        hint.className = "cc-possible-duplicate-meta";
+        host.append(hint);
+    }
+
+    hint.classList.toggle("cc-possible-duplicate-preferred", preferred);
+    if (hint.textContent !== label) hint.textContent = label;
+    hint.title = label;
 }
 
 function clearSelection(app) {
@@ -647,6 +690,7 @@ function invalidateDuplicateCaches(uuid = null) {
         duplicateIdentityCache.clear();
         duplicateTranslationCache.clear();
         duplicateTranslatedNameCache.clear();
+        duplicateReviewIdentityCache.clear();
 
         return;
 
@@ -655,6 +699,7 @@ function invalidateDuplicateCaches(uuid = null) {
     duplicateIdentityCache.delete(uuid);
     duplicateTranslationCache.delete(uuid);
     duplicateTranslatedNameCache.delete(uuid);
+    duplicateReviewIdentityCache.delete(uuid);
 
 }
 
@@ -663,7 +708,8 @@ async function getDuplicateIdentity(uuid) {
     if (
         duplicateIdentityCache.has(uuid) &&
         duplicateTranslationCache.has(uuid) &&
-        duplicateTranslatedNameCache.has(uuid)
+        duplicateTranslatedNameCache.has(uuid) &&
+        duplicateReviewIdentityCache.has(uuid)
     ) {
         return duplicateIdentityCache.get(uuid);
     }
@@ -675,6 +721,7 @@ async function getDuplicateIdentity(uuid) {
         duplicateIdentityCache.set(uuid, null);
         duplicateTranslationCache.set(uuid, false);
         duplicateTranslatedNameCache.set(uuid, null);
+        duplicateReviewIdentityCache.set(uuid, null);
 
         return null;
 
@@ -683,6 +730,12 @@ async function getDuplicateIdentity(uuid) {
     const originalName =
         document.flags?.babele?.originalName ??
         document.name;
+
+    duplicateReviewIdentityCache.set(uuid, {
+        originalName,
+        displayName: document.name,
+        documentName: document.documentName
+    });
 
     const hasTranslation =
         Boolean(document.flags?.babele?.originalName) &&
@@ -757,6 +810,10 @@ async function calculateDuplicateUuids(app, generation) {
     });
 
     const groups = new Map();
+    const reviewEntries = [];
+
+    app._ccDuplicateScanProgress = { processed: 0, total: candidates.length };
+    refreshLoadingIndicator(app);
 
     /*
      * Procesamos por bloques para no lanzar cientos o miles
@@ -787,6 +844,7 @@ async function calculateDuplicateUuids(app, generation) {
             await Promise.all(
                 batch.map(async item => ({
                     uuid: item.dataset.uuid,
+                    displayName: item.querySelector(".item-name .title")?.textContent?.trim(),
                     identity:
                         await getDuplicateIdentity(
                             item.dataset.uuid
@@ -801,7 +859,7 @@ async function calculateDuplicateUuids(app, generation) {
             return null;
         }
 
-        for (const { uuid, identity } of identities) {
+        for (const { uuid, displayName, identity } of identities) {
 
             if (!identity)
                 continue;
@@ -817,7 +875,19 @@ async function calculateDuplicateUuids(app, generation) {
 
             group.push(uuid);
 
+            const review = duplicateReviewIdentityCache.get(uuid);
+            if (review) reviewEntries.push({ ...review,
+                displayName: displayName || review.displayName,
+                uuid,
+                identity
+            });
+
         }
+
+        app._ccDuplicateScanProgress.processed += batch.length;
+        refreshLoadingIndicator(app);
+
+        if (index + batchSize < candidates.length) await waitForPaint();
 
     }
 
@@ -833,7 +903,7 @@ async function calculateDuplicateUuids(app, generation) {
 
     }
 
-    return duplicateUuids;
+    return { duplicateUuids, possibleGroups: findPossibleDuplicateGroups(reviewEntries) };
 
 }
 
@@ -1056,11 +1126,9 @@ function groupDuplicateItems(app) {
 
                 const uuid = item.dataset.uuid;
 
-                if (!app._ccDuplicateUuids.has(uuid))
-                    continue;
-
-                const identity =
-                    duplicateIdentityCache.get(uuid);
+                const identity = app._ccPossibleDuplicatesOnly
+                    ? app._ccPossibleDuplicateGroupByUuid.get(uuid)
+                    : app._ccDuplicateUuids.has(uuid) && duplicateIdentityCache.get(uuid);
 
                 if (!identity)
                     continue;
@@ -1210,8 +1278,14 @@ async function refreshDuplicateFilter(app) {
     app._ccDuplicateGeneration = generation;
     app._ccCalculatingDuplicates = true;
     app._ccDuplicatesReady = false;
+    app._ccDuplicateScanProgress = null;
+    app._ccDuplicateLoadedCount = null;
     app._ccDuplicateUuids = new Set();
     app._ccTranslationConflictUuids = new Set();
+    app._ccPossibleDuplicatesOnly = false;
+    app._ccPossibleDuplicateUuids = new Set();
+    app._ccPossibleDuplicateGroupByUuid = new Map();
+    app._ccPossiblePreferredUuids = new Set();
 
     updateCuratorMode(app);
     refreshDuplicatesButton(app);
@@ -1219,59 +1293,38 @@ async function refreshDuplicateFilter(app) {
     refreshLoadingIndicator(app);
     refreshDuplicateBusyState(app);
 
-    await waitForPaint();
-
-    const loaded =
-        await ensureAllResultsLoaded(app, generation);
-
-    if (
-        !loaded ||
-        !app._ccDuplicatesOnly ||
-        app._ccDuplicateGeneration !== generation
-    ) {
-
-        /*
-        * Solo limpiamos el estado si esta sigue siendo
-        * la generación activa. Una generación anterior
-        * nunca debe interferir con un cálculo más reciente.
-        */
-        if (
-            app._ccDuplicatesOnly &&
-            app._ccDuplicateGeneration === generation
-        ) {
-
-            app._ccCalculatingDuplicates = false;
-            app._ccDuplicatesReady = false;
-            app._ccDuplicateUuids = new Set();
-            app._ccTranslationConflictUuids =
-                new Set();
-
-            updateCuratorMode(app);
-            refreshDuplicatesButton(app);
-            refreshDuplicateActions(app);
-            refreshToolbar(app);
-            refreshLoadingIndicator(app);
-            refreshDuplicateBusyState(app);
-
+    let result;
+    const active = () => app._ccDuplicatesOnly && app._ccDuplicateGeneration === generation
+        && app.element?.isConnected;
+    try {
+        await waitForPaint();
+        if (!active()) return false;
+        if (!await ensureAllResultsLoaded(app, generation)) {
+            if (active()) {
+                deactivateDuplicateMode(app, { restoreOrder: true });
+                ui.notifications.warn(localize("DuplicateCalculationFailed"));
+            }
+            return false;
         }
-
-        return false;
-
-    }
-
-    const duplicateUuids =
-        await calculateDuplicateUuids(app, generation);
-
-    if (
-        !duplicateUuids ||
-        !app._ccDuplicatesOnly ||
-        app._ccDuplicateGeneration !== generation
-    ) {
+        if (!active()) return false;
+        result = await calculateDuplicateUuids(app, generation);
+    } catch (error) {
+        if (active()) {
+            deactivateDuplicateMode(app, { restoreOrder: true });
+            console.error(`${MODULE_ID} | Duplicate review`, error);
+            ui.notifications.error(localize("DuplicateCalculationFailed"));
+        }
         return false;
     }
 
-    app._ccDuplicateUuids = duplicateUuids;
+    if (!result || !active()) return false;
+
+    app._ccDuplicateUuids = result.duplicateUuids;
     app._ccTranslationConflictUuids = calculateTranslationConflictUuids(app);
+    app._ccPossibleDuplicateUuids = new Set(result.possibleGroups.flat());
+    app._ccPossibleDuplicateGroupByUuid = new Map(result.possibleGroups.flatMap(
+        (group, index) => group.map(uuid => [uuid, `possible-${index}`])
+    ));
     app._ccDuplicatesReady = true;
     app._ccCalculatingDuplicates = false;
 
@@ -1298,12 +1351,21 @@ function deactivateDuplicateMode(
 
     app._ccDuplicateGeneration =
         Number(app._ccDuplicateGeneration ?? 0) + 1;
+    const wasPossible = app._ccPossibleDuplicatesOnly;
     app._ccDuplicatesOnly = false;
     app._ccDuplicatesReady = false;
     app._ccDuplicateUuids = new Set();
     app._ccTranslationConflictsOnly = false;
     app._ccTranslationConflictUuids = new Set();
+    app._ccPossibleDuplicatesOnly = false;
+    app._ccPossibleDuplicateUuids = new Set();
+    app._ccPossibleDuplicateGroupByUuid = new Map();
+    app._ccPossiblePreferredUuids = new Set();
     app._ccCalculatingDuplicates = false;
+    app._ccDuplicateScanProgress = null;
+    app._ccDuplicateLoadedCount = null;
+
+    if (wasPossible) clearSelection(app);
 
     if (restoreOrder)
         restoreDuplicateItemOrder(app, true);
@@ -1315,6 +1377,25 @@ function deactivateDuplicateMode(
     refreshLoadingIndicator(app);
     refreshDuplicateBusyState(app);
 
+}
+
+function refreshPossibleSourceRecommendations(app) {
+    app._ccPossiblePreferredUuids.clear();
+    const order = game.settings.get(MODULE_ID, DUPLICATE_PRIORITY_SETTING)?.sources;
+    if (!Array.isArray(order) || !order.length) return;
+
+    const groups = new Map();
+    for (const [uuid, key] of app._ccPossibleDuplicateGroupByUuid) {
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(uuid);
+    }
+
+    const sources = new Map([...app._ccPossibleDuplicateUuids]
+        .map(uuid => [uuid, getDuplicateSourceInfo(uuid)?.id]));
+    for (const group of groups.values()) {
+        const winner = preferredReviewDuplicate(group, uuid => sources.get(uuid), order);
+        if (winner) app._ccPossiblePreferredUuids.add(winner);
+    }
 }
 
 function waitForNextResultsBatch(
@@ -1721,8 +1802,14 @@ async function ensureAllResultsLoaded(app, generation) {
     if (app._ccResultsFullyLoaded)
         return true;
 
-    if (app._ccLoadAllPromise)
-        return app._ccLoadAllPromise;
+    if (app._ccLoadAllPromise) {
+        const loaded = await app._ccLoadAllPromise;
+        if (loaded || generation === undefined) return loaded;
+        // A cancelled scan may still be unwinding. Don't reuse its cancellation
+        // result for a freshly started review.
+        if (!app._ccDuplicatesOnly || app._ccDuplicateGeneration !== generation) return false;
+        return ensureAllResultsLoaded(app, generation);
+    }
 
     const promise = (async () => {
 
@@ -1775,6 +1862,11 @@ async function ensureAllResultsLoaded(app, generation) {
                     itemList.querySelectorAll(
                         ":scope > .item[data-uuid]"
                     ).length;
+
+                if (generation !== undefined) {
+                    app._ccDuplicateLoadedCount = previousCount;
+                    refreshLoadingIndicator(app);
+                }
 
                 const batchPromise =
                     waitForNextResultsBatch(
@@ -1887,7 +1979,7 @@ function createMasterCheckbox(app) {
     /*
      * Fuera del modo Curador no debe aparecer.
      */
-    if (!app._ccCuratorMode) {
+    if (!app._ccCuratorMode || app._ccPossibleDuplicatesOnly) {
 
         checkbox?.remove();
 
@@ -2519,6 +2611,11 @@ async function openDuplicatePriorityDialog(app) {
         }
     );
 
+    if (app._ccPossibleDuplicatesOnly) {
+        refreshPossibleSourceRecommendations(app);
+        updateCuratorMode(app);
+    }
+
     debug(
         "Prioridad de duplicados guardada:",
         result
@@ -2530,6 +2627,7 @@ async function applyDuplicatePriority(app) {
 
     if (
         !app._ccDuplicatesOnly ||
+        app._ccPossibleDuplicatesOnly ||
         !app._ccDuplicatesReady
     ) {
         return;
@@ -2741,17 +2839,17 @@ function createModeToolbar(app) {
     toolbar.innerHTML = `
         <div class="cc-profile-control">
 
-            <span>${localize("Profile")}</span>
+            <span>${localize("EditingProfile")}</span>
 
-            <select class="cc-profile-select"></select>
+            <select class="cc-profile-select" aria-label="${localize("EditingProfile")}"></select>
 
             <div class="cc-profile-menu-wrapper">
 
                 <button
                     type="button"
                     class="cc-profile-menu-toggle cc-compact-toolbar-button"
-                    title="${localize("Profile")}"
-                    aria-label="${localize("Profile")}"
+                    title="${localize("ProfileManage")}"
+                    aria-label="${localize("ProfileManage")}"
                 >
                     <i class="fa-solid fa-gear"></i>
                 </button>
@@ -2827,6 +2925,12 @@ function createModeToolbar(app) {
 
         </div>
 
+        <span class="cc-public-profile-display" title="${localize("ProfileVisibilityHint")}">
+            <i class="fa-solid fa-eye" aria-hidden="true"></i>
+            <span>${localize("PlayerProfile")}</span>
+            <strong class="cc-public-profile-name"></strong>
+        </span>
+
         <div class="cc-mode-controls">
 
             <button
@@ -2864,7 +2968,7 @@ function createModeToolbar(app) {
 
         </div>
 
-        <span class="cc-loading-indicator" hidden>
+        <span class="cc-loading-indicator" role="status" aria-live="polite" hidden>
             <i class="fa-solid fa-spinner fa-spin"></i>
             <span class="cc-loading-text"></span>
         </span>
@@ -3606,8 +3710,20 @@ function createModeToolbar(app) {
 
     publicProfileButton.addEventListener("click", async () => {
 
-        const activeProfile =
-            StorageService.getActiveProfileId();
+        const activeProfile = StorageService.getActiveProfileId();
+        if (activeProfile === StorageService.getPublicProfileId()) return;
+        profileMenu.hidden = true;
+        const content = document.createElement("p");
+        content.textContent = game.i18n.format("COMPENDIUM_CURATOR.PublishProfileConfirm", {
+            profile: StorageService.getProfileName(activeProfile)
+        });
+        const accepted = await foundry.applications.api.DialogV2.confirm({
+            window: { title: localize("MarkPublic") },
+            content: content.outerHTML,
+            rejectClose: false,
+            defaultYes: false
+        });
+        if (!accepted || activeProfile !== StorageService.getActiveProfileId()) return;
 
         const changed =
             await StorageService.setPublicProfile(
@@ -3834,6 +3950,10 @@ function refreshPublicProfileButton(toolbar) {
     const publicProfile =
         StorageService.getPublicProfileId();
 
+    const publicName = toolbar.querySelector(".cc-public-profile-name");
+    if (publicName)
+        publicName.textContent = StorageService.getProfileName(publicProfile);
+
     const isPublic =
         activeProfile === publicProfile;
 
@@ -3975,6 +4095,15 @@ function createToolbar(app) {
                 <i class="fa-solid fa-language"></i>
             </button>
 
+            <button
+                type="button"
+                class="cc-duplicate-possible"
+                aria-pressed="false"
+                title="${localize("PossibleDuplicates")}">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <span>${localize("PossibleDuplicates")}</span>
+            </button>
+
         </div>
 
         <div class="cc-toolbar-selection-actions">
@@ -4019,6 +4148,8 @@ function createToolbar(app) {
             ".cc-duplicate-translations"
         );
 
+    const possibleButton = toolbar.querySelector(".cc-duplicate-possible");
+
     duplicatePriorityButton.addEventListener(
         "click",
         () => {
@@ -4044,17 +4175,38 @@ function createToolbar(app) {
                 return;
             }
 
+            if (app._ccPossibleDuplicatesOnly) {
+                app._ccPossibleDuplicatesOnly = false;
+                restoreDuplicateItemOrder(app);
+            }
+
             app._ccTranslationConflictsOnly =
                 !app._ccTranslationConflictsOnly;
 
             clearSelection(app);
 
             updateCuratorMode(app);
+            groupDuplicateItems(app);
             refreshDuplicateActions(app);
             refreshToolbar(app);
 
         }
     );
+
+    possibleButton.addEventListener("click", () => {
+        if (!app._ccDuplicatesOnly || !app._ccDuplicatesReady || app._ccSelectingAll) return;
+
+        restoreDuplicateItemOrder(app);
+        app._ccPossibleDuplicatesOnly = !app._ccPossibleDuplicatesOnly;
+        app._ccTranslationConflictsOnly = false;
+
+        if (app._ccPossibleDuplicatesOnly) refreshPossibleSourceRecommendations(app);
+
+        clearSelection(app);
+        updateCuratorMode(app);
+        groupDuplicateItems(app);
+        refreshToolbar(app);
+    });
 
     toolbar.querySelector(".cc-hide").addEventListener("click", async () => {
 
@@ -4096,6 +4248,13 @@ function createToolbar(app) {
         return null;
 
     container.appendChild(toolbar);
+    if (!container.querySelector(".cc-duplicate-summary")) {
+        const summary = document.createElement("div");
+        summary.className = "cc-duplicate-summary";
+        summary.setAttribute("role", "status");
+        summary.hidden = true;
+        container.appendChild(summary);
+    }
 
     return toolbar;
 
@@ -4330,10 +4489,13 @@ function refreshDuplicateActions(app) {
             ".cc-duplicate-translations"
         );
 
+    const possibleButton = app.element.querySelector(".cc-duplicate-possible");
+
     if (
         !priorityButton ||
         !applyButton ||
-        !translationsButton
+        !translationsButton ||
+        !possibleButton
     ) {
         return;
     }
@@ -4342,8 +4504,9 @@ function refreshDuplicateActions(app) {
         app._ccDuplicatesOnly;
 
     priorityButton.hidden = !visible;
-    applyButton.hidden = !visible;
+    applyButton.hidden = !visible || app._ccPossibleDuplicatesOnly;
     translationsButton.hidden = !visible;
+    possibleButton.hidden = !visible;
 
     const busy =
         app._ccLoadingAllResults ||
@@ -4354,8 +4517,11 @@ function refreshDuplicateActions(app) {
         busy || !app._ccDuplicatesReady;
 
     priorityButton.disabled = disabled;
-    applyButton.disabled = disabled;
+    applyButton.disabled = disabled || app._ccPossibleDuplicatesOnly;
     translationsButton.disabled = disabled;
+    possibleButton.disabled = disabled;
+    possibleButton.classList.toggle("active", app._ccPossibleDuplicatesOnly);
+    possibleButton.setAttribute("aria-pressed", String(app._ccPossibleDuplicatesOnly));
 
     translationsButton.classList.toggle(
         "active",
@@ -4371,6 +4537,23 @@ function refreshDuplicateActions(app) {
     translationsButton.innerHTML =
         '<i class="fa-solid fa-language"></i>';
 
+    refreshDuplicateSummary(app);
+}
+
+function refreshDuplicateSummary(app) {
+    const summary = app.element.querySelector(".cc-duplicate-summary");
+    if (!summary) return;
+    summary.hidden = !app._ccDuplicatesOnly || !app._ccDuplicatesReady;
+    if (summary.hidden) return;
+
+    const [set, resultsKey, emptyKey] = app._ccPossibleDuplicatesOnly
+        ? [app._ccPossibleDuplicateUuids, "DuplicatePossibleResults", "DuplicateNoPossibleResults"]
+        : app._ccTranslationConflictsOnly
+            ? [app._ccTranslationConflictUuids, "DuplicateTranslationResults", "DuplicateNoTranslationResults"]
+            : [app._ccDuplicateUuids, "DuplicateExactResults", "DuplicateNoExactResults"];
+
+    const message = set.size ? format(resultsKey, { count: set.size }) : localize(emptyKey);
+    if (summary.textContent !== message) summary.textContent = message;
 }
 
 function refreshLoadingIndicator(app) {
@@ -4388,18 +4571,21 @@ function refreshLoadingIndicator(app) {
             ".cc-loading-text"
         );
 
-    let key = null;
+    let message = null;
 
-    if (app._ccLoadingAllResults)
-        key = "LoadingResults";
+    if (app._ccLoadingAllResults && app._ccCalculatingDuplicates && app._ccDuplicateLoadedCount !== null)
+        message = format("DuplicateLoadProgress", { count: app._ccDuplicateLoadedCount });
+    else if (app._ccLoadingAllResults)
+        message = localize("LoadingResults");
+    else if (app._ccCalculatingDuplicates && app._ccDuplicateScanProgress)
+        message = format("DuplicateScanProgress", app._ccDuplicateScanProgress);
     else if (app._ccCalculatingDuplicates)
-        key = "CalculatingDuplicates";
+        message = localize("CalculatingDuplicates");
     else if (app._ccSelectingAll)
-        key = "UpdatingSelection";
+        message = localize("UpdatingSelection");
 
-    indicator.hidden = !key;
+    indicator.hidden = !message;
 
-    if (key)
-        text.textContent = localize(key);
+    if (message && text.textContent !== message) text.textContent = message;
 
 }

@@ -110,6 +110,8 @@ Click **Translations** to display only duplicate groups containing two or more d
 
 Untranslated copies may still appear within these groups for comparison, but one translated copy and one untranslated original do not count as a translation conflict by themselves.
 
+**Possible duplicates** is a separate review mode. It catches candidates such as reordered original names or identical translated labels. Compare the original name and source before deciding what to hide. Apply Priority only selects exact matches, not these candidates. During a scan, Curator shows loading or checking progress; you can cancel without changing anything.
+
 ### Table Manager
 
 Click **Manage tables** in the Compendium Browser to open the Manager. Creating a table only asks for a name; it can then be composed from reusable Categories, direct objects, and linked tables through its actions menu.
@@ -122,11 +124,21 @@ The `+` button under **Filter groups** opens an editor synchronized with the Com
 
 Storage migration from v6 to v7 preserves every existing identifier and table relation. Each previous flat Category becomes a Category with one same-named group carrying its criteria, matches, and inclusions unchanged. Migration from v7 to v8 explicitly separates direct objects and converts former Global filters into restrictions. Categories are never merged and no arbitrary grouping is invented. Existing complete backups and table bundles remain importable; new exports use format 3.
 
-Each content table can save **Table restrictions** from the Compendium Browser. They are intersected only with local sources—Categories and direct objects—before weights are calculated or RollTables are generated. Criteria are reevaluated during generation; stored matches are only a UI cache. A linked table remains an opaque reference: its parent stores only the relationship weight and never applies its restrictions to the child's internal content.
+Existing **Table restrictions** saved from the Compendium Browser are retained, but this version does not apply those saved restrictions when generating tables. The content review warns when a table has them. Manual exclusions and object rules are separate. Linked tables retain their own content and rules.
 
 Manager folders are a visual organization. When a table is generated for the first time, that structure is reproduced in the default world or compendium destination. Later updates keep the document in its current location; if the user manually moves it elsewhere, the Manager does not force it back. Technical subtables are stored below the root **Subtables** folder and mirror the Manager organization.
 
 The configuration menu can export or restore a complete backup containing profiles, categories, folders, and defaults. Exporting a single table retains its dependencies, but imports it at the root without carrying over its visual source folder. Table defaults are edited from **Game Settings → Configure Settings → Compendium Curator**.
+
+Batch table buttons show the number of tables matching the filter, including ones in collapsed folders. Review the proposed creations, updates, omissions and destinations before generating. The content editor can explain why an entry is included or excluded; linked tables keep their own rules.
+
+### Modified objects
+
+Use **Original** to consult the source and **Modified** to view the result. Enter edit mode, then choose **Save** or **Cancel**. Closing or switching views with an unsaved draft asks before discarding it. The original compendium entry is not overwritten by an override.
+
+### Inventory filling
+
+From the context menu of an actor or a supported container, choose **Fill inventory**. Configure reusable inventory profiles under the module settings. Search source tables by name, compendium or folder, and check the preview and destination before adding items. The preview does not write anything until you confirm.
 
 ### Profiles
 
@@ -149,6 +161,8 @@ The public profile is identified in the selector by the **Public** label.
 ### Public Profile
 
 Players always use the profile marked as public.
+
+The toolbar identifies the **Editing profile** separately from the profile **Players see**. Hiding an entry filters the browser; it does not change document permissions.
 
 The GM can switch to another profile to prepare content, perform tests, or configure a different campaign without changing what players can see.
 
@@ -187,7 +201,7 @@ Future changes to the browser's internal structure may require an update to the 
 
 ## Version
 
-**0.4.0**
+See the [published releases](https://github.com/kaindanin/compendium-curator/releases) for version history.
 
 ## Author
 

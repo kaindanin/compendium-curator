@@ -13,7 +13,7 @@ globalThis.foundry = { applications: { api: { ApplicationV2: ApplicationStub, Ha
 const { InventoryFillService, INVENTORY_DEFAULT_SETTING, INVENTORY_PREVIEW_SETTING, INVENTORY_PROFILES_CHANGED_HOOK } = await import("../scripts/services/inventory-fill-service.js");
 const { startInventoryFill } = await import("../scripts/services/inventory-fill-workflow.js");
 const { InventoryFillApplication, lockInventoryControls } = await import("../scripts/applications/inventory-fill-application.js");
-const { InventoryPreviewApplication, prepareInventoryPreviewRows } = await import("../scripts/applications/inventory-preview-application.js");
+const { InventoryPreviewApplication, prepareInventoryPreviewRows, countInventoryPreviewUnits } = await import("../scripts/applications/inventory-preview-application.js");
 
 test("native list rows preserve quantities, duplicates and order while sharing document metadata", async () => {
     const entries = [{ uuid: "Item.b", name: "Modified", quantity: 2 }, { uuid: "Item.a", quantity: 4 }, { uuid: "Item.b", name: "Modified", quantity: 1 }];
@@ -30,7 +30,9 @@ test("native list rows preserve quantities, duplicates and order while sharing d
 
 function setup() {
     const settings = { [INVENTORY_DEFAULT_SETTING]: "default", [INVENTORY_PREVIEW_SETTING]: true };
-    globalThis.game = { user: { isGM: true }, i18n: { localize: text => text }, settings: { get: (_, key) => settings[key] } };
+    globalThis.game = { user: { isGM: true }, i18n: { localize: text => text,
+        format: (text, data) => `${text}: ${Object.values(data).join(", ")}` }, settings: { get: (_, key) => settings[key] } };
+    globalThis.fromUuid = async () => null;
     globalThis.ui = { notifications: { info() {}, error() {}, warn() {} } };
     let writes = 0;
     InventoryFillService.profiles = () => ({ default: { name: "Test", tables: ["RollTable.a"], rolls: "1", quantity: "1" } });
@@ -70,6 +72,46 @@ test("preview opens with default profile, can cancel and leaves inventory alone"
     await InventoryPreviewApplication.onCancel.call(app);
     assert.equal(f.writes(), 0);
     assert.equal(app.rendered, false);
+});
+
+test("single-destination preview is expanded and labels one or many actual units before any write", async t => {
+    const f = setup();
+    const app = await startInventoryFill({ ...f.target, name: "Baúl de la posada" });
+    t.after(() => app.close());
+    let context = await app._prepareContext();
+    assert.equal(context.destinations[0].expanded, true);
+    assert.equal(context.acceptLabel, "COMPENDIUM_CURATOR.InventoryPreviewAcceptOne: 1, Baúl de la posada");
+    app.entries = [{ uuid: "Item.a", quantity: 3 }, { uuid: "Item.b", quantity: 2 }];
+    context = await app._prepareContext();
+    assert.equal(context.destinations[0].count, 5);
+    assert.equal(context.acceptLabel, "COMPENDIUM_CURATOR.InventoryPreviewAcceptMany: 5, Baúl de la posada");
+    assert.equal(countInventoryPreviewUnits([{ quantity: 0 }, { quantity: -1 }, { quantity: "abc" }, { quantity: 2 }]), 2);
+    app.entries = [];
+    assert.equal((await app._prepareContext()).canAccept, false);
+    assert.equal(f.writes(), 0);
+});
+
+test("profile picker keeps its query across context rebuilding and counts only unassigned results", async t => {
+    setup();
+    const tableChoices = InventoryFillService.tableChoices;
+    t.after(() => { InventoryFillService.tableChoices = tableChoices; });
+    InventoryFillService.tableChoices = async () => ({ groups: [{ id: "world", name: "World", tables: [
+        { uuid: "RollTable.a", name: "Botín", context: "World › Armería", searchText: "botin armeria" },
+        { uuid: "RollTable.b", name: "Botín", context: "World › Armería", searchText: "botin armeria" },
+        { uuid: "RollTable.c", name: "Botín", context: "World › Posada", searchText: "botin posada" }
+    ] }], unavailable: "" });
+    const app = new InventoryFillApplication();
+    app.tableSearch = "Armería";
+    let context = await app._prepareContext();
+    assert.equal(context.matchingTableCount, 1);
+    assert.equal(context.matchingTableLabel, "COMPENDIUM_CURATOR.InventoryTableResultOne");
+    assert.equal(context.sources[0].context, "World › Armería");
+    assert.equal(context.tableGroups[0].tables.find(table => table.uuid === "RollTable.c").matches, false);
+    await app.render();
+    context = await app._prepareContext();
+    assert.equal(context.tableSearch, "Armería");
+    app.profile.tableSources = [];
+    assert.equal((await app._prepareContext()).matchingTableCount, 0);
 });
 
 test("one preview keeps separate draws and profiles for multiple destinations", async () => {

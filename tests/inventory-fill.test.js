@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { InventoryFillService, validateInventoryFormula, normalizeInventoryProfile,
-    combineInventoryResults, canFillInventory, inventoryPackLabel, normalizeInventorySearch, requireInventoryTable } from "../scripts/services/inventory-fill-service.js";
+    combineInventoryResults, canFillInventory, inventoryPackLabel, normalizeInventorySearch, inventorySearchTerms,
+    inventoryFolderPath, requireInventoryTable } from "../scripts/services/inventory-fill-service.js";
 
 test("inventory formulas accept bounded quantities and dice but reject unsafe expressions", () => {
     for (const formula of ["1", "100", "2d6", "2d6+3", "2d6-1"]) assert.equal(validateInventoryFormula(formula), formula);
@@ -35,6 +36,45 @@ test("source selector lists world and visible compendium tables using indexes on
     const degraded = await InventoryFillService.tableChoices();
     assert.equal(degraded.groups.length, 1);
     assert.equal(degraded.unavailable, "world.broken — world");
+});
+
+test("table choices distinguish equal names by folder and remain index-only", async () => {
+    const parent = { id: "parent", name: "Tiendas" };
+    const leaf = { id: "leaf", name: "Armería", folder: "parent" };
+    const otherLeaf = { id: "other", name: "Calabozos", folder: parent };
+    globalThis.game = {
+        user: {},
+        i18n: { lang: "es", localize: key => key.endsWith("InventoryFolderRoot") ? "Sin carpeta" : "Tablas del mundo" },
+        folders: [leaf, parent],
+        tables: [{ uuid: "RollTable.world", name: "Botín", folder: leaf, testUserPermission: () => true }],
+        packs: [{ collection: "book.tables", visible: true, documentName: "RollTable", metadata: { label: "Capítulo" },
+            folders: [leaf, parent, otherLeaf],
+            async getIndex({ fields }) {
+                assert.deepEqual(fields, ["folder"]);
+                return [{ _id: "one", name: "Botín", folder: "leaf" }, { _id: "two", name: "Botín", folder: "other" },
+                    { _id: "three", name: "Botín", folder: "leaf" }, { _id: "four", name: "Botín" }];
+            },
+            async getDocument() { assert.fail("inventory selector must not load full tables"); }
+        }]
+    };
+    const { groups } = await InventoryFillService.tableChoices();
+    assert.equal(groups[0].tables[0].folderPath, "Tiendas / Armería");
+    const tables = groups[1].tables;
+    assert.match(tables[0].optionLabel, /Botín.+Tiendas \/ Armería · one/);
+    assert.match(tables[1].context, /Capítulo.+Tiendas \/ Calabozos/);
+    assert.match(tables[2].optionLabel, /Armería · three/);
+    assert.match(tables[3].optionLabel, /Sin carpeta/);
+    assert.ok(inventorySearchTerms(" armeria capítulo  BOTÍN ").every(term => tables[0].searchText.includes(term)));
+    assert.ok(!inventorySearchTerms("armeria").every(term => tables[1].searchText.includes(term)));
+});
+
+test("folder paths tolerate a malformed cycle and unknown folder references", () => {
+    const folders = new Map([
+        ["a", { id: "a", name: "A", folder: "b" }],
+        ["b", { id: "b", name: "B", folder: "a" }]
+    ]);
+    assert.equal(inventoryFolderPath("a", folders), "B / A");
+    assert.equal(inventoryFolderPath("missing", folders), "");
 });
 
 test("pack labels identify their module, system or world, with an identifier fallback", () => {

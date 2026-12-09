@@ -83,13 +83,14 @@
             {{#unless isFilterGroupsTab}}
                 <button
                     type="button"
-                    class="cc-table-manager-filter-group-control"
+                    class="cc-table-manager-filter-group-control cc-table-manager-generate-filtered"
                     data-action="generateVisibleProfiles"
                     data-tooltip="COMPENDIUM_CURATOR.GenerateVisibleTablesHint"
-                    aria-label="{{localize 'COMPENDIUM_CURATOR.GenerateVisibleTables'}}"
+                    aria-label="{{localize 'COMPENDIUM_CURATOR.GenerateFilteredTableCount' count=contentProfileCount}}"
                     {{#unless hasProfiles}}disabled{{/unless}}
                 >
                     <i class="fas fa-wand-magic-sparkles"></i>
+                    <span data-cc-filtered-count aria-hidden="true">{{contentProfileCount}}</span>
                 </button>
             {{/unless}}
 

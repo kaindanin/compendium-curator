@@ -22,7 +22,8 @@
         <label><input type="checkbox" name="combine" data-setting {{checked profile.combine}}> {{localize "COMPENDIUM_CURATOR.InventoryCombine"}}</label>
     </fieldset>
     <fieldset><legend>{{localize "COMPENDIUM_CURATOR.InventoryTables"}}</legend>
-        <details class="cc-inventory-table-picker"><summary>{{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</summary>
+        <div class="cc-inventory-table-picker">
+            <input type="search" name="tableSearch" value="{{tableSearch}}" placeholder="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}">
             <details class="cc-inventory-table-source-picker">
                 <summary>
                     {{localize "COMPENDIUM_CURATOR.InventoryTableSources"}}
@@ -41,15 +42,24 @@
                     {{/each}}
                 </div>
             </details>
-            <input type="search" name="tableSearch" placeholder="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventorySearchTables'}}">
+            <p class="hint cc-inventory-table-search-status" role="status" data-cc-table-count>{{matchingTableLabel}}</p>
             <select name="tableChoice" size="7" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryTables'}}">
-                {{#each tableGroups}}<optgroup label="{{name}}" data-source-id="{{id}}" {{#unless selected}}hidden{{/unless}}>{{#each tables}}<option value="{{uuid}}">{{name}}</option>{{/each}}</optgroup>{{/each}}
+                {{#each tableGroups}}
+                <optgroup label="{{name}}" data-source-id="{{id}}" {{#unless matching}}hidden{{/unless}}>
+                    {{#each tables}}
+                    <option value="{{uuid}}" data-search="{{searchText}}" data-context="{{context}}" title="{{context}}" {{#unless ../selected}}hidden{{else}}{{#unless matches}}hidden{{/unless}}{{/unless}}>{{optionLabel}}</option>
+                    {{/each}}
+                </optgroup>
+                {{/each}}
             </select>
-            <button type="button" data-action="addTable"><i class="fas fa-plus"></i> {{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</button>
-        </details>
+            <p class="hint cc-inventory-table-path" data-cc-table-context hidden></p>
+            <p class="hint" data-cc-table-empty {{#if matchingTableCount}}hidden{{/if}}>{{localize "COMPENDIUM_CURATOR.InventoryTableEmpty"}}</p>
+            <button type="button" data-action="addTable" disabled><i class="fas fa-plus"></i> {{localize "COMPENDIUM_CURATOR.InventoryAddTable"}}</button>
+        </div>
         {{#if unavailablePacks}}<p role="status">{{localize "COMPENDIUM_CURATOR.InventoryUnavailablePacks"}}: {{unavailablePacks}}</p>{{/if}}
         {{#each sources}}<div class="cc-inventory-source">
             <div class="cc-inventory-row"><strong>{{name}}</strong><button type="button" data-action="removeTable" data-uuid="{{uuid}}" aria-label="{{localize 'COMPENDIUM_CURATOR.InventoryRemoveTable'}}"><i class="fas fa-xmark"></i></button></div>
+            {{#if context}}<p class="hint cc-inventory-table-path">{{context}}</p>{{/if}}
             {{#if unavailable}}<p role="status" class="hint"><i class="fas fa-triangle-exclamation"></i> {{localize "COMPENDIUM_CURATOR.InventorySourceUnavailable" source=uuid}}</p>{{/if}}
             <div class="cc-inventory-formulas">
                 <label>{{localize "COMPENDIUM_CURATOR.InventoryRolls"}}<input data-table-setting="rolls" data-uuid="{{uuid}}" value="{{rolls}}" placeholder="{{localize 'COMPENDIUM_CURATOR.InventoryInherit'}} ({{../profile.rolls}})"></label>

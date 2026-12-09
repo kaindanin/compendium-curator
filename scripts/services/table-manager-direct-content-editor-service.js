@@ -924,7 +924,9 @@ function eligibleEntries(
     uuids,
     sourceItemRules = null,
     {
-        preserveManualInclusions = false
+        preserveManualInclusions = false,
+        onDecision = null,
+        source = ""
     } = {}
 ) {
     const hidden = new Set(
@@ -942,16 +944,16 @@ function eligibleEntries(
 
     return prepareDnd5eIndexedEntries(
         uuids
-    ).filter(entry =>
-        entry.available !== false &&
-        !hidden.has(entry.uuid) &&
-        !excluded.has(entry.uuid) &&
-        (
-            !excludeZeroPrice ||
-            entry.documentName !== "Item" ||
-            entry.hasPositivePrice
-        )
-    );
+    ).filter(entry => {
+        if (hidden.has(entry.uuid)) return false;
+        const kind = entry.available === false ? "unavailable"
+            : excluded.has(entry.uuid) ? "manualExclude"
+                : excludeZeroPrice && entry.documentName === "Item" &&
+                    !entry.hasPositivePrice ? "price" : "";
+        if (!kind) return true;
+        onDecision?.({ uuid: entry.uuid, kind, source });
+        return false;
+    });
 }
 
 function buildEditableGroups(
@@ -1042,7 +1044,8 @@ function buildEditableGroups(
 
 function ownSources(
     profile,
-    filterGroups
+    filterGroups,
+    onDecision
 ) {
     const sources = [];
 
@@ -1063,7 +1066,8 @@ function ownSources(
             getCategoryAutomaticMatchUuids(
                 filterGroup
             ),
-            filterGroup.itemRules
+            filterGroup.itemRules,
+            { onDecision, source: filterGroup.name }
         ).map(entry => ({
             ...entry,
             origins: [filterGroup.name]
@@ -1074,7 +1078,7 @@ function ownSources(
                 filterGroup
             ),
             null,
-            { preserveManualInclusions: true }
+            { preserveManualInclusions: true, onDecision, source: filterGroup.name }
         ).map(entry => ({
             ...entry,
             origins: [
@@ -1130,7 +1134,7 @@ function ownSources(
                 profile,
                 profile.directUuids ?? [],
                 null,
-                { preserveManualInclusions: true }
+                { preserveManualInclusions: true, onDecision }
             ).map(entry => ({
                 ...entry,
                 origins: [
@@ -1189,10 +1193,11 @@ function localContentMode(profile) {
         : LOCAL_MODE_GROUPED;
 }
 
-function localSources(profile, filterGroups) {
+function localSources(profile, filterGroups, onDecision) {
     const groupedSources = ownSources(
         profile,
-        filterGroups
+        filterGroups,
+        onDecision
     );
 
     if (
@@ -1368,12 +1373,14 @@ export async function buildDirectContentGenerationSources(
     profile,
     browserApp,
     filterGroups =
-        TableProfileStorageService.getFilterGroups()
+        TableProfileStorageService.getFilterGroups(),
+    { onDecision = null } = {}
 ) {
     const resolved = await TableProfileService
         .resolveLocalContentSources(
             browserApp,
-            profile
+            profile,
+            onDecision ? { onDecision } : undefined
         );
     const resolvedFilterGroups = {};
     const resolvedProfile = {
@@ -1418,7 +1425,8 @@ export async function buildDirectContentGenerationSources(
         resolvedProfile,
         Object.keys(resolvedFilterGroups).length
             ? resolvedFilterGroups
-            : filterGroups
+            : filterGroups,
+        onDecision
     );
 
     decorateSourcePercentages(sources);

@@ -7,6 +7,13 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const localize = key => game.i18n.localize(`COMPENDIUM_CURATOR.${key}`);
 const MAX_ENTRY_QUANTITY = 10_000;
 
+export function countInventoryPreviewUnits(entries) {
+    return entries.reduce((sum, entry) => {
+        const quantity = Number(entry.quantity);
+        return sum + (Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 0);
+    }, 0);
+}
+
 export async function prepareInventoryPreviewRows(entries, prepare = prepareDnd5eDocumentEntries) {
     if (!entries.length) return [];
     const documents = await prepare([...new Set(entries.map(entry => entry.uuid))]);
@@ -26,7 +33,7 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
         super(options);
         this.destinations = uniqueTargets(targets).map(target => ({ target, profileId, entries: [], busy: false, request: 0 }));
         this.profileId = profileId;
-        this.expandedTargets = new Set();
+        this.expandedTargets = new Set(this.destinations.length === 1 ? [this.destinations[0].target.uuid] : []);
         this.busy = false;
         this.cancelled = false;
         this.onClosed = onClosed;
@@ -39,7 +46,7 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
 
     static DEFAULT_OPTIONS = {
         classes: ["dnd5e2", "cc-inventory-fill", "cc-inventory-preview-app"],
-        window: { title: "COMPENDIUM_CURATOR.InventoryFill" },
+        window: { title: "COMPENDIUM_CURATOR.InventoryPreviewTitle" },
         position: { width: 700, height: 650 },
         actions: { regenerate: this.onRegenerate, regenerateTarget: this.onRegenerateTarget, accept: this.onAccept, acceptTarget: this.onAcceptTarget, removeEntry: this.onRemoveEntry, cancel: this.onCancel, configure: this.onConfigure }
     };
@@ -52,14 +59,22 @@ export class InventoryPreviewApplication extends HandlebarsApplicationMixin(Appl
 
     async _prepareContext(options) {
         const destinations = await Promise.all(this.destinations.map(async destination => ({
-            targetName: destination.target.name, targetUuid: destination.target.uuid, targetType: destination.target.documentName,
+            targetName: destination.target.name || destination.target.uuid,
+            targetUuid: destination.target.uuid, targetType: destination.target.documentName,
             profileId: destination.profileId, profiles: this.#profiles(destination.profileId),
             entries: await prepareInventoryPreviewRows(destination.entries), busy: destination.busy, error: destination.error,
-            canAccept: !destination.busy && destination.entries.length > 0, count: destination.entries.length,
+            canAccept: !destination.busy && destination.entries.length > 0,
+            count: countInventoryPreviewUnits(destination.entries),
             expanded: this.expandedTargets.has(destination.target.uuid)
         })));
+        const multiple = destinations.length > 1;
+        const first = destinations[0];
+        const acceptLabel = multiple || !first ? localize("InventoryAcceptAll") : game.i18n.format(
+            first.count === 1 ? "COMPENDIUM_CURATOR.InventoryPreviewAcceptOne" : "COMPENDIUM_CURATOR.InventoryPreviewAcceptMany",
+            { count: first.count, target: first.targetName }
+        );
         return { ...await super._prepareContext(options), rootId: this.id, destinations, targetCount: destinations.length,
-            multiple: destinations.length > 1, profiles: this.#profiles(this.profileId), busy: this.busy,
+            multiple, acceptLabel, profiles: this.#profiles(this.profileId), busy: this.busy,
             canAccept: !this.busy && destinations.some(destination => destination.canAccept), isGM: game.user.isGM };
     }
 

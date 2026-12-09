@@ -7,7 +7,48 @@ export const INVENTORY_DEFAULT_SETTING = "inventoryFillDefault";
 export const INVENTORY_PREVIEW_SETTING = "inventoryFillPreview";
 export const INVENTORY_PROFILES_CHANGED_HOOK = `${MODULE_ID}.inventoryProfilesChanged`;
 export function normalizeInventorySearch(value) {
-    return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase().trim();
+    return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase().trim().replace(/\s+/gu, " ");
+}
+
+export function inventorySearchTerms(value) {
+    return normalizeInventorySearch(value).split(" ").filter(Boolean);
+}
+
+const folderId = folder => typeof folder === "string" ? folder : folder?.id ?? folder?._id;
+
+function inventoryFolderLookup(folders) {
+    return new Map(Array.from(folders ?? [], folder => [folderId(folder), folder]));
+}
+
+export function inventoryFolderPath(reference, folders) {
+    const segments = [];
+    const seen = new Set();
+    let folder = reference;
+    while (folder && !seen.has(folderId(folder))) {
+        const id = folderId(folder);
+        const data = typeof folder === "string" ? folders.get(id) : (folders.get(id) ?? folder);
+        if (!data) break;
+        seen.add(id);
+        if (data.name) segments.unshift(data.name);
+        folder = data.folder ?? data._source?.folder ?? null;
+    }
+    return segments.join(" / ");
+}
+
+function describeTableChoices(records, sourceName) {
+    const countByLabel = new Map();
+    const rootName = game.i18n.localize("COMPENDIUM_CURATOR.InventoryFolderRoot");
+    for (const table of records) {
+        const label = normalizeInventorySearch(`${table.name}\0${table.folderPath}`);
+        countByLabel.set(label, 1 + (countByLabel.get(label) ?? 0));
+    }
+    return records.map(table => {
+        const label = normalizeInventorySearch(`${table.name}\0${table.folderPath}`);
+        const idSuffix = countByLabel.get(label) > 1 ? ` · ${table.uuid.split(".").at(-1)}` : "";
+        const location = `${table.folderPath || rootName}${idSuffix}`;
+        return { ...table, location, context: `${sourceName} › ${location}`, optionLabel: `${table.name} — ${location}`,
+            searchText: normalizeInventorySearch(`${table.name} ${sourceName} ${location}`) };
+    });
 }
 
 export async function requireInventoryTable(uuid) {
@@ -103,19 +144,25 @@ export function combineInventoryResults(entries, combine) {
 export class InventoryFillService {
     static async tableChoices() {
         const sort = entries => entries.sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
+        const worldName = game.i18n.localize("COMPENDIUM_CURATOR.InventoryWorldTables");
+        const worldFolders = inventoryFolderLookup(game.folders);
         const world = sort(Array.from(game.tables).filter(table => table.testUserPermission(game.user, "OBSERVER"))
-            .map(table => ({ uuid: table.uuid, name: table.name })));
+            .map(table => ({ uuid: table.uuid, name: table.name,
+                folderPath: inventoryFolderPath(table.folder ?? table._source?.folder, worldFolders) })));
         const unavailable = [];
         const packs = Array.from(game.packs).filter(pack => pack.documentName === "RollTable" && pack.visible);
         const groups = await Promise.all(packs.map(async pack => {
             try {
                 // Listing requires only the pack index, not every full RollTable document.
-                const index = await pack.getIndex();
+                const index = await pack.getIndex({ fields: ["folder"] });
+                const folders = inventoryFolderLookup(pack.folders);
+                const name = inventoryPackLabel(pack);
                 const tables = sort(Array.from(index).map(entry => ({
                     uuid: `Compendium.${pack.collection}.RollTable.${entry._id}`,
-                    name: entry.name
+                    name: entry.name,
+                    folderPath: inventoryFolderPath(entry.folder, folders)
                 })));
-                return { id: pack.collection, name: inventoryPackLabel(pack), tables };
+                return { id: pack.collection, name, tables: describeTableChoices(tables, name) };
             }
             catch (error) {
                 unavailable.push(inventoryPackLabel(pack));
@@ -125,7 +172,7 @@ export class InventoryFillService {
         }));
         return {
             groups: [
-                { id: "world", name: game.i18n.localize("COMPENDIUM_CURATOR.InventoryWorldTables"), tables: world },
+                { id: "world", name: worldName, tables: describeTableChoices(world, worldName) },
                 ...sort(groups.filter(group => group?.tables.length))
             ].filter(group => group.tables.length),
             unavailable: unavailable.sort().join(", ")

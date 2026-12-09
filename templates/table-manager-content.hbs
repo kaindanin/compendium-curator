@@ -33,7 +33,7 @@
                 <strong>{{selectedTableCount}}</strong>
             </summary>
             <div class="cc-content-section-body">
-                <p class="hint">{{previewHint}}</p>
+                <p class="hint">{{localize "COMPENDIUM_CURATOR.ContentReasonsLinkedHint"}}</p>
                 {{#each tables}}
                     <details class="cc-content-source-preview" data-cc-content-key="{{key}}" {{#if open}}open{{/if}}>
                         <summary class="cc-table-section-summary">
@@ -64,6 +64,15 @@
             <div class="cc-content-section-body">
                 <p class="hint">{{exclusionsHint}}</p>
                 {{{exclusionsHtml}}}
+            </div>
+        </details>
+        <details class="cc-table-profile-editor-section" data-cc-content-key="reasons" {{#if reasonsOpen}}open{{/if}}>
+            <summary class="cc-table-section-summary">
+                <span><i class="fas fa-chevron-down"></i> <i class="fas fa-circle-info"></i> {{localize "COMPENDIUM_CURATOR.ContentReasonsTitle"}}</span>
+            </summary>
+            <div class="cc-content-section-body">
+                <p class="hint">{{localize "COMPENDIUM_CURATOR.ContentReasonsTableHint"}}</p>
+                {{#if reasonsError}}<p class="hint">{{reasonsError}}</p>{{else}}{{{reasonsHtml}}}{{/if}}
             </div>
         </details>
         {{/if}}

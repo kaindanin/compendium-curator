@@ -410,6 +410,25 @@ async function deleteStaleEmptyFolders(target) {
 
 export class TableGenerationFolderService {
 
+    static previewRootFolderPath(profile, table, target) {
+        if (!table || isAutomaticLocation(table, getLocation(table), target))
+            return TableProfileStorageService.getProfileFolderPath(profile.id)
+                .map(folder => folder.name);
+
+        const folders = new Map(getFolders(target).map(folder => [folder.id, folder]));
+        const path = [];
+        const visited = new Set();
+        let id = getFolderId(table);
+        while (id && !visited.has(id)) {
+            visited.add(id);
+            const folder = folders.get(id);
+            if (!folder) break;
+            path.unshift(folder.name);
+            id = getFolderId(folder);
+        }
+        return path;
+    }
+
     static async resolvePlacement({
         profile,
         table,

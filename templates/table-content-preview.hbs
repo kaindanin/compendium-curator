@@ -14,6 +14,7 @@
                             <div class="name name-stacked">
                                 <span class="title">{{name}}</span>
                                 {{#if subtitle}}<span class="subtitle">{{localize subtitle}}</span>{{/if}}
+                                {{#each reasons}}<small class="cc-content-reason hint">{{this}}</small>{{/each}}
                             </div>
                         </div>
                         <div class="item-detail item-source"><span class="condensed">{{source}}</span></div>

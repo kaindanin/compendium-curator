@@ -109,6 +109,8 @@ Pulsa **Traducciones** para mostrar únicamente los grupos duplicados que contie
 
 Las copias sin traducir pueden aparecer dentro de estos grupos para facilitar la comparación, pero una traducción y una copia original sin traducir no se consideran por sí solas un conflicto.
 
+**Posibles duplicados** es un modo de revisión separado. Encuentra candidatos como nombres originales con las palabras en distinto orden o fichas con la misma traducción. Compara el nombre original y la fuente antes de decidir qué ocultar. Aplicar prioridad solo selecciona coincidencias exactas, no estos candidatos. Durante el análisis se muestra el progreso y puedes cancelar sin cambiar nada.
+
 ### Gestor de tablas
 
 Pulsa **Gestionar tablas** en el Navegador de Compendios para abrir el Gestor. Una tabla nueva solo pide un nombre; después puedes componerla con Categorías reutilizables, objetos directos y tablas enlazadas desde su menú de acciones.
@@ -121,11 +123,21 @@ El botón `+` de **Grupos de filtros** abre un editor sincronizado con el Navega
 
 La migración de almacenamiento v6 a v7 conserva cada identificador y relación existente. Cada antigua Categoría plana se convierte en una Categoría con un único grupo del mismo nombre y con sus criterios, coincidencias e inclusiones intactos. La migración v7 a v8 separa explícitamente los objetos directos y convierte los antiguos Filtros globales en restricciones. No se mezclan Categorías ni se inventan agrupaciones entre ellas. Las copias completas y los paquetes de tabla antiguos siguen siendo importables; las nuevas exportaciones usan el formato 3.
 
-Cada tabla de contenido puede guardar **Restricciones de tabla** desde el Navegador de Compendios. Se intersectan únicamente con sus fuentes locales —Categorías y objetos directos— antes de calcular pesos o generar RollTables. Los criterios se vuelven a evaluar al generar; las coincidencias guardadas son solo una caché de la interfaz. Una tabla enlazada continúa tratándose como una referencia opaca: el padre solo guarda el peso de la relación y nunca aplica sus restricciones al contenido interno del hijo.
+Las **Restricciones de tabla** guardadas desde el Navegador de Compendios se conservan, pero esta versión no las aplica al generar tablas. La revisión de contenido avisa cuando una tabla las tiene. Las exclusiones manuales y las reglas de objetos son independientes. Las tablas enlazadas conservan su propio contenido y sus reglas.
 
 Las carpetas del Gestor son una organización visual. La primera vez que se genera una tabla, esa estructura se replica en el mundo o compendio predeterminado. Las actualizaciones posteriores conservan el documento en su ubicación actual; si el usuario lo mueve manualmente a otro lugar, el Gestor no lo devuelve a la fuerza. Las subtablas técnicas se guardan bajo la carpeta raíz **Subtablas**, reflejando la organización del Gestor.
 
 El menú de configuración permite exportar o restaurar una copia completa con perfiles, categorías, carpetas y valores predeterminados. La exportación de una sola tabla conserva sus dependencias, pero se importa en la raíz y no arrastra su carpeta visual de origen. Los valores predeterminados se editan desde **Ajustes de la partida → Configurar ajustes → Compendium Curator**.
+
+Las acciones por lotes indican cuántas tablas cumplen el filtro, incluidas las de carpetas plegadas. Antes de generar, revisa qué tablas se crean, actualizan u omiten y sus destinos. El editor de contenido explica por qué entra o queda fuera una entrada; las tablas enlazadas conservan sus propias reglas.
+
+### Objetos modificados
+
+Usa **Original** para consultar la ficha de origen y **Modificado** para ver el resultado. Pulsa **Editar** y luego **Guardar** o **Cancelar**. Al cerrar o cambiar de vista con un borrador pendiente, se pregunta antes de descartarlo. Una modificación de Curator no sobrescribe la ficha original del compendio.
+
+### Rellenar inventarios
+
+En el menú contextual de un actor o contenedor compatible, elige **Rellenar inventario**. Los perfiles reutilizables se configuran en los ajustes del módulo. Busca tablas por nombre, compendio o carpeta, y comprueba la vista previa y el destino antes de añadir objetos. La vista previa no modifica el inventario hasta que confirmas.
 
 ### Perfiles
 
@@ -148,6 +160,8 @@ El perfil público aparece identificado en el selector mediante la etiqueta **P�
 ### Perfil público
 
 Los jugadores siempre utilizan el perfil marcado como público.
+
+La barra distingue el **Perfil en edición** del que **ven los jugadores**. Ocultar una entrada filtra el navegador, pero no cambia los permisos del documento.
 
 El GM puede cambiar a otro perfil para preparar contenido, hacer pruebas o configurar una campaña diferente sin modificar lo que ven los jugadores.
 
@@ -186,7 +200,7 @@ Los cambios futuros en la estructura interna de dicho navegador podrían requeri
 
 ## Versión
 
-**0.3.0**
+Consulta las [versiones publicadas](https://github.com/kaindanin/compendium-curator/releases) para ver el historial.
 
 ## Autor
 

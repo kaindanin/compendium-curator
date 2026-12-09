@@ -1,0 +1,17 @@
+<div class="cc-content-explanation" data-cc-preview-only>
+    {{#if hasInactiveRestrictions}}
+        <p class="notification warning" role="note">{{localize "COMPENDIUM_CURATOR.ContentReasonsRestrictionsInactive"}}</p>
+    {{/if}}
+    <h3>{{localize "COMPENDIUM_CURATOR.ContentReasonsIncluded"}} ({{included.total}})</h3>
+    {{#if included.truncated}}
+        <p class="hint">{{localize "COMPENDIUM_CURATOR.ContentReasonsPreviewLimited" limit=included.limit total=included.total}}</p>
+    {{/if}}
+    {{{included.html}}}
+    {{#if hasExclusions}}
+        <h3>{{localize "COMPENDIUM_CURATOR.ContentReasonsExcluded"}} ({{excluded.total}})</h3>
+        {{#if excluded.truncated}}
+            <p class="hint">{{localize "COMPENDIUM_CURATOR.ContentReasonsPreviewLimited" limit=excluded.limit total=excluded.total}}</p>
+        {{/if}}
+        {{{excluded.html}}}
+    {{/if}}
+</div>

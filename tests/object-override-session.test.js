@@ -26,10 +26,214 @@ import {
 import {
     coerceControlValue,
     controlValue,
+    ItemSheetOverrideController,
     replaceSyntheticDocumentSource,
     safeStoredPatch,
     safeUpdateData
 } from "../scripts/hooks/item-sheet-overrides.js";
+
+
+function itemEditorFixture(t, { discard = false } = {}) {
+    const savedGlobals = new Map(["Hooks", "game", "foundry", "CSS"].map(key => [
+        key, Object.getOwnPropertyDescriptor(globalThis, key)
+    ]));
+    let controller;
+    t.after(() => {
+        controller?.dispose();
+        for (const [key, descriptor] of savedGlobals) {
+            if (descriptor)
+                Object.defineProperty(globalThis, key, descriptor);
+            else
+                delete globalThis[key];
+        }
+    });
+    globalThis.Hooks = {
+        on() { return 1; },
+        off() {}
+    };
+    globalThis.game = {
+        i18n: { localize: key => key }
+    };
+    const confirm = t.mock.fn(async () => discard);
+    globalThis.foundry = {
+        applications: {
+            api: { DialogV2: { confirm } },
+            ux: { FormDataExtended: class {} }
+        }
+    };
+    globalThis.CSS = { escape: path => path };
+    t.mock.method(ObjectOverrideResolver, "getRecord", () => ({ patch: [
+        { op: "set", path: "/name", value: "Saved sword" }
+    ] }));
+
+    const item = originalItem();
+    const sheet = () => ({
+        document: item,
+        element: { inert: false, querySelectorAll: () => [] },
+        close: t.mock.fn(async function () { return this; }),
+        render: t.mock.fn(async function () { return this; })
+    });
+    const original = sheet();
+    const synthetic = sheet();
+    const rawClose = synthetic.close;
+    controller = new ItemSheetOverrideController(original);
+    controller.view = "modified";
+    controller.syntheticSheet = synthetic;
+    controller._guardSyntheticClose(synthetic);
+    t.mock.method(controller, "_replaceSyntheticSource", () => {});
+    t.mock.method(controller, "_applySyntheticUpdate", async data => {
+        for (const [path, value] of Object.entries(data)) {
+            controller.session.setField(path, value);
+        }
+    });
+    return { controller, confirm, original, synthetic, rawClose };
+}
+
+
+test("sheet header uses explicit actions and keeps Original available for comparison", async t => {
+    const { controller, synthetic, original } = itemEditorFixture(t);
+    assert.match(controller._editControlsHtml(), /data-cc-override-edit-action="edit"/);
+    await controller.beginEditing();
+    assert.match(controller._editControlsHtml(), /data-cc-override-edit-action="save"/);
+    assert.match(controller._editControlsHtml(), /data-cc-override-edit-action="cancel"/);
+    assert.doesNotMatch(controller._viewSwitchHtml(), /disabled/);
+
+    const title = { textContent: "Weapon: Longsword" };
+    synthetic.title = "Weapon: Saved sword";
+    synthetic.element.querySelector = () => title;
+    controller._synchronizeWindowTitle(synthetic);
+    assert.equal(title.textContent, "Weapon: Saved sword");
+    original.title = "Weapon: Longsword";
+    original.element.querySelector = () => title;
+    controller._synchronizeWindowTitle(original);
+    assert.equal(title.textContent, "Weapon: Longsword");
+});
+
+
+test("view switches and edit controls do not start a Foundry window drag", t => {
+    const { controller, synthetic } = itemEditorFixture(t);
+    const listeners = [];
+    const group = { addEventListener(type, handler) { listeners.push([type, handler]); } };
+    const modeToggle = { remove: t.mock.fn() };
+    const header = {
+        querySelector: () => modeToggle,
+        querySelectorAll: () => [group, group],
+        insertAdjacentHTML: t.mock.fn()
+    };
+    synthetic.element.querySelector = selector => selector === ".window-header" ? header : null;
+
+    controller._injectViewSwitch(synthetic);
+
+    assert.equal(modeToggle.remove.mock.callCount(), 1);
+    assert.deepEqual(listeners.map(([type]) => type), ["pointerdown", "dblclick", "pointerdown", "dblclick"]);
+    const event = { stopPropagation: t.mock.fn() };
+    for (const [, handler] of listeners)
+        handler(event);
+    assert.equal(event.stopPropagation.mock.callCount(), 4);
+});
+
+
+test("closing or comparing asks before dropping unsaved form input", async t => {
+    const { controller, confirm, original, synthetic, rawClose } = itemEditorFixture(t);
+    const save = t.mock.method(ObjectOverrideStorageService, "save", async () => {});
+    await controller.beginEditing();
+    t.mock.method(controller, "_readDraftForm", () => ({ name: "Unsubmitted sword" }));
+    await synthetic.close();
+    await controller.show("original");
+
+    assert.equal(confirm.mock.callCount(), 2);
+    assert.equal(controller.view, "modified");
+    assert.equal(original.render.mock.callCount(), 0);
+    assert.equal(rawClose.mock.callCount(), 0);
+    assert.equal(controller._hasUnsavedChanges(), true);
+    assert.equal(synthetic.element.inert, false);
+    assert.equal(save.mock.callCount(), 0);
+});
+
+
+test("discard before switching to Original restores the previous saved name without writing", async t => {
+    const { controller, confirm, original } = itemEditorFixture(t, { discard: true });
+    const save = t.mock.method(ObjectOverrideStorageService, "save", async () => {});
+    await controller.beginEditing();
+    controller.session.setField("name", "Draft sword");
+    await controller._runEditTransition(() => controller.show("original"));
+
+    assert.equal(confirm.mock.callCount(), 1);
+    assert.equal(controller.view, "original");
+    assert.equal(original.render.mock.callCount(), 1);
+    assert.equal(controller.session.workingSource.name, "Saved sword");
+    assert.equal(controller.session.editing, false);
+    assert.equal(save.mock.callCount(), 0);
+});
+
+
+test("native close does not prompt when a change is reverted to the saved value", async t => {
+    const { controller, confirm, synthetic, rawClose } = itemEditorFixture(t);
+    await controller.beginEditing();
+    controller.session.setField("name", "Draft sword");
+    t.mock.method(controller, "_readDraftForm", () => ({ name: "Saved sword" }));
+    await synthetic.close();
+
+    assert.equal(confirm.mock.callCount(), 0);
+    assert.equal(rawClose.mock.callCount(), 1);
+    assert.equal(controller.session.editing, false);
+    assert.equal(controller.session.workingSource.name, "Saved sword");
+});
+
+
+test("explicit Save captures rich text when its inner editor has not submitted", async t => {
+    const { controller, synthetic } = itemEditorFixture(t);
+    const save = t.mock.method(ObjectOverrideStorageService, "save", async () => {});
+    const value = "<p>Text still in ProseMirror.</p>";
+    synthetic.editingDescriptionTarget = "system.description.value";
+    synthetic.element.querySelector = selector => selector.startsWith("[name=")
+        ? { tagName: "PROSE-MIRROR", value }
+        : null;
+    synthetic._prepareSubmitData = () => ({ system: { description: { value } } });
+    await controller.beginEditing();
+    assert.equal(controller._dirtyControlPaths.size, 0);
+    assert.equal(controller._hasUnsavedChanges(), true);
+    await controller._onEditControl("save");
+    assert.equal(save.mock.callCount(), 1);
+    assert.equal(controller.session.appliedSource.system.description.value, value);
+    assert.equal(synthetic.editingDescriptionTarget, null);
+});
+
+
+test("explicit Cancel never stores a draft and renders the last saved item", async t => {
+    const { controller, confirm, synthetic } = itemEditorFixture(t, { discard: true });
+    const save = t.mock.method(ObjectOverrideStorageService, "save", async () => {});
+    await controller.beginEditing();
+    controller.session.setField("name", "Draft sword");
+    await controller._onEditControl("cancel");
+    assert.equal(confirm.mock.callCount(), 1);
+    assert.equal(save.mock.callCount(), 0);
+    assert.equal(synthetic.render.mock.callCount(), 2);
+    assert.equal(controller.session.editing, false);
+    assert.equal(controller.session.workingSource.name, "Saved sword");
+});
+
+
+test("failure to save leaves the draft editable and a retry commits once", async t => {
+    const { controller } = itemEditorFixture(t);
+    let failed = false;
+    const save = t.mock.method(ObjectOverrideStorageService, "save", async () => {
+        if (!failed) {
+            failed = true;
+            throw new Error("Unavailable");
+        }
+    });
+    await controller.beginEditing();
+    t.mock.method(controller, "_readDraftForm", () => ({ name: "My sword" }));
+    await assert.rejects(() => controller._onEditControl("save"), /Unavailable/);
+    assert.equal(controller.session.editing, true);
+    assert.equal(controller.session.workingSource.name, "My sword");
+    assert.equal(controller.session.appliedSource.name, "Saved sword");
+    await controller._onEditControl("save");
+    assert.equal(save.mock.callCount(), 2);
+    assert.equal(controller.session.editing, false);
+    assert.equal(controller.session.appliedSource.name, "My sword");
+});
 
 
 function originalItem() {

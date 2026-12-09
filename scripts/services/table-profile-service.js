@@ -1931,7 +1931,8 @@ export class TableProfileService {
         profile,
         {
             applyManualIncludes = true,
-            applyManualExcludes = true
+            applyManualExcludes = true,
+            onDecision = null
         } = {}
     ) {
         const filterGroups =
@@ -2028,8 +2029,16 @@ export class TableProfileService {
                     );
                 }
 
-                for (const candidate of candidates)
-                    includeCandidate(groupCandidates, candidate);
+                for (const candidate of candidates) {
+                    if (includeCandidate(groupCandidates, candidate)) {
+                        onDecision?.({
+                            uuid: candidate.uuid,
+                            kind: "group",
+                            source: filterGroup.name,
+                            group: categoryGroup.name || filterGroup.name
+                        });
+                    }
+                }
 
                 if (!applyManualIncludes)
                     continue;
@@ -2082,11 +2091,20 @@ export class TableProfileService {
                 }
             }
 
+            // Report declared inclusions even when the candidate also matches
+            // a group, or an explicit exclusion ultimately wins.
+            const declaredManual = onDecision && applyManualIncludes
+                ? new Set(getCategoryManualIncludeUuids(filterGroup, { applyManualExcludes: false }))
+                : null;
             for (
                 const [uuid, candidate]
                 of groupCandidates
             ) {
+                if (declaredManual?.has(uuid)) {
+                    onDecision({ uuid, kind: "manualInclude", source: filterGroup.name });
+                }
                 if (manualExcludeUuids.has(uuid)) {
+                    onDecision?.({ uuid, kind: "manualExclude", source: filterGroup.name });
                     groupCandidates.delete(uuid);
                     continue;
                 }
@@ -2098,6 +2116,7 @@ export class TableProfileService {
                         filterGroup?.itemRules
                     )
                 ) {
+                    onDecision?.({ uuid, kind: "price", source: filterGroup.name });
                     groupCandidates.delete(uuid);
                 }
             }
@@ -2116,7 +2135,8 @@ export class TableProfileService {
 
         for (const uuid of profile?.directUuids ?? []) {
             const document = await fromUuid(uuid);
-            includeCandidate(directCandidates, document);
+            if (includeCandidate(directCandidates, document))
+                onDecision?.({ uuid: document.uuid, kind: "manualInclude" });
         }
 
         if ((profile?.directUuids ?? []).length) {
@@ -2146,6 +2166,7 @@ export class TableProfileService {
                     applyManualExcludes &&
                     manualExcludes.has(uuid)
                 ) {
+                    onDecision?.({ uuid, kind: "manualExclude" });
                     source.candidates.delete(uuid);
                     manuallyExcludedUuids.add(uuid);
                 }

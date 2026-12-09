@@ -2,10 +2,11 @@
     <header class="cc-inventory-preview-global">
         <div class="cc-inventory-destination">
             {{#if multiple}}
-                {{localize "COMPENDIUM_CURATOR.InventoryAddingToMany" count=targetCount}}
+                {{localize "COMPENDIUM_CURATOR.InventoryPreviewDestinations" count=targetCount}}
             {{else}}
-                {{localize "COMPENDIUM_CURATOR.InventoryAddingTo"}} {{#with destinations.[0]}}<a class="content-link" data-uuid="{{targetUuid}}" data-type="{{targetType}}" draggable="true"><i class="fas fa-box-open"></i> <strong>{{targetName}}</strong></a>{{/with}}
+                {{localize "COMPENDIUM_CURATOR.InventoryPreviewDestination"}} {{#with destinations.[0]}}<a class="content-link" data-uuid="{{targetUuid}}" data-type="{{targetType}}" draggable="true"><i class="fas fa-box-open"></i> <strong>{{targetName}}</strong></a>{{/with}}
             {{/if}}
+            <p class="hint">{{localize "COMPENDIUM_CURATOR.InventoryPreviewNoChanges"}}</p>
         </div>
         <div class="cc-inventory-profile-toolbar">
             <label for="{{rootId}}-profile">{{localize "COMPENDIUM_CURATOR.InventoryProfiles"}}</label>
@@ -24,6 +25,7 @@
                 <strong>{{count}}</strong>
             </summary>
             <div class="cc-inventory-target-body">
+                {{#if ../multiple}}
                 <div class="cc-inventory-profile-toolbar cc-inventory-target-toolbar">
                     <label for="{{../rootId}}-{{@index}}-profile">{{localize "COMPENDIUM_CURATOR.InventoryProfiles"}}</label>
                     <select id="{{../rootId}}-{{@index}}-profile" data-cc-target-profile="{{targetUuid}}" {{#if busy}}disabled{{/if}}>
@@ -32,6 +34,7 @@
                     <button type="button" data-action="regenerateTarget" data-target-uuid="{{targetUuid}}" {{#if busy}}disabled{{/if}} title="{{localize 'COMPENDIUM_CURATOR.InventoryRegenerate'}}"><i class="fas fa-dice"></i></button>
                     <button type="button" data-action="acceptTarget" data-target-uuid="{{targetUuid}}" {{#unless canAccept}}disabled{{/unless}} title="{{localize 'COMPENDIUM_CURATOR.InventoryAccept'}}"><i class="fas fa-check"></i></button>
                 </div>
+                {{/if}}
                 {{#if error}}<p class="hint" role="status">{{error}}</p>{{/if}}
                 <section class="inventory-element cc-dnd5e-document-list cc-inventory-results">
                     <section class="items-list browser-results"><div class="items-section card">
@@ -47,8 +50,8 @@
     </section>
 
     <footer class="cc-inventory-preview-actions">
-        <button type="button" data-action="regenerate" {{#if busy}}disabled{{/if}}><i class="fas fa-dice"></i> {{localize "COMPENDIUM_CURATOR.InventoryRegenerateAll"}}</button>
-        <button type="button" data-action="accept" {{#unless canAccept}}disabled{{/unless}}><i class="fas fa-check"></i> {{localize "COMPENDIUM_CURATOR.InventoryAcceptAll"}}</button>
+        <button type="button" data-action="regenerate" {{#if busy}}disabled{{/if}}><i class="fas fa-dice"></i> {{#if multiple}}{{localize "COMPENDIUM_CURATOR.InventoryRegenerateAll"}}{{else}}{{localize "COMPENDIUM_CURATOR.InventoryRegenerate"}}{{/if}}</button>
+        <button type="button" data-action="accept" {{#unless canAccept}}disabled{{/unless}}><i class="fas fa-check"></i> {{acceptLabel}}</button>
         <button type="button" data-action="cancel"><i class="fas fa-xmark"></i> {{localize "COMPENDIUM_CURATOR.InventoryCancel"}}</button>
     </footer>
 </section>
