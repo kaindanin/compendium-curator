@@ -64,13 +64,11 @@ Pulsa **Aplicar prioridad** para seleccionar automáticamente todas las copias d
 
 La acción solo modifica la selección. Las entradas no se ocultan hasta que pulses **Ocultar**, por lo que puedes revisar y modificar manualmente la selección antes de aplicar los cambios.
 
-#### Traducciones diferentes
+#### Revisión de coincidencias dudosas y traducciones
 
-Pulsa **Traducciones** para mostrar únicamente los grupos duplicados que contienen dos o más traducciones diferentes para el mismo nombre original.
+En **Curador → Duplicados** aparecen juntas las coincidencias confirmadas y las dudosas. En las dudosas, la lupa sustituye a la casilla. Compara las fuentes y los campos distintos, pulsa un nombre para abrir su ficha o elige **No es un duplicado**. Excluir una comparación no oculta ninguna ficha. Puedes deshacerlo en **Gestionar perfiles → Exclusiones de duplicados**.
 
-Las copias sin traducir pueden aparecer dentro de estos grupos para facilitar la comparación, pero una traducción y una copia original sin traducir no se consideran por sí solas un conflicto.
-
-**Posibles duplicados** es un modo de revisión separado. Encuentra candidatos como nombres originales con las palabras en distinto orden o fichas con la misma traducción. Compara el nombre original y la fuente antes de decidir qué ocultar. Aplicar prioridad solo selecciona coincidencias exactas, no estos candidatos. Durante el análisis se muestra el progreso y puedes cancelar sin cambiar nada.
+**Traducciones** es una vista de consulta que aparece si Foundry no está en inglés. Usa **Traducciones distintas** para revisar duplicados confirmados con nombres traducidos diferentes, o **Nombre sin traducir** si una de las copias conserva el original. Solo se comparan las entradas incluidas por los filtros actuales.
 
 ### Gestor de tablas
 
@@ -122,7 +120,7 @@ El perfil público aparece identificado en el selector mediante la etiqueta **P�
 
 Los jugadores siempre utilizan el perfil marcado como público.
 
-La barra distingue el **Perfil en edición** del que **ven los jugadores**. Ocultar una entrada filtra el navegador, pero no cambia los permisos del documento.
+El desplegable de perfiles indica cuál es el público. Ocultar una entrada filtra el navegador, pero no cambia los permisos del documento.
 
 El GM puede cambiar a otro perfil para preparar contenido, hacer pruebas o configurar una campaña diferente sin modificar lo que ven los jugadores.
 

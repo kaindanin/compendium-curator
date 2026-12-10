@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.0
+
+- Move duplicate detection under Curator and show exact and possible matches in one filtered list. Entries from the same source or compendium are not compared, and source priority skips ambiguous matches.
+- Review ambiguous matches with a magnifier. Compare sources and only the fields that differ, open copies via native Foundry document links, and exclude or restore a comparison per profile without hiding its copies.
+- Separate different translations from untranslated names. Both views respect active browser filters, including visibility, and are offered only when the Foundry interface is not in English.
+- Make repeat duplicate checks faster without changing the matching rules, and keep the selection count and bulk actions visible when no entries are selected.
+
 ## 0.7.0
 
 - Apply saved browser restrictions to a table’s own categories and direct inclusions without changing linked tables. Mark earlier unrestricted results as pending rather than rewriting them.

@@ -64,13 +64,11 @@ Click **Apply priority** to automatically select every duplicate copy except the
 
 This action only changes the selection. Entries are not hidden until you click **Hide**, allowing you to review and manually adjust the selection first.
 
-#### Different Translations
+#### Reviewing uncertain matches and translations
 
-Click **Translations** to display only duplicate groups containing two or more different translations for the same original name.
+Open **Curator → Duplicates** to see confirmed and uncertain matches in one list. The magnifier replaces the checkbox for uncertain matches. Compare their sources and the fields that differ, click either name to open its sheet, or choose **Not a duplicate**. This changes neither entry's visibility. Undo an exclusion under **Manage profiles → Duplicate exclusions**.
 
-Untranslated copies may still appear within these groups for comparison, but one translated copy and one untranslated original do not count as a translation conflict by themselves.
-
-**Possible duplicates** is a separate review mode. It catches candidates such as reordered original names or identical translated labels. Compare the original name and source before deciding what to hide. Apply Priority only selects exact matches, not these candidates. During a scan, Curator shows loading or checking progress; you can cancel without changing anything.
+**Translations** is a read-only review available when Foundry is not in English. Use **Different translations** for confirmed duplicates with two or more translated names, or **Untranslated name** for a translated copy paired with one that still uses the original. It only compares entries included by your current filters.
 
 ### Table Manager
 
@@ -122,7 +120,7 @@ The public profile is identified in the selector by the **Public** label.
 
 Players always use the profile marked as public.
 
-The toolbar identifies the **Editing profile** separately from the profile **Players see**. Hiding an entry filters the browser; it does not change document permissions.
+The profile selector marks which profile is public. Hiding an entry filters the browser; it does not change document permissions.
 
 The GM can switch to another profile to prepare content, perform tests, or configure a different campaign without changing what players can see.
 

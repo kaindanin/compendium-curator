@@ -1,6 +1,6 @@
 # Compendium Curator
 
-[Install in Foundry](https://foundryvtt.com/packages/compendium-curator) · [Release 0.7.0](https://github.com/kaindanin/compendium-curator/releases/tag/v0.7.0) · [User guide](https://github.com/kaindanin/compendium-curator/blob/main/docs/guide.md) · [Español](https://github.com/kaindanin/compendium-curator/blob/main/README.es.md)
+[Install in Foundry](https://foundryvtt.com/packages/compendium-curator) · [Release 0.8.0](https://github.com/kaindanin/compendium-curator/releases/tag/v0.8.0) · [User guide](https://github.com/kaindanin/compendium-curator/blob/main/docs/guide.md) · [Español](https://github.com/kaindanin/compendium-curator/blob/main/README.es.md)
 
 ## Features
 
@@ -14,7 +14,7 @@ Select, hide or restore individual entries in bulk without deleting them or chan
 
 ### Duplicates and source priority
 
-Find exact duplicates across enabled sources. Order the sources you want to keep and let Curator select lower-priority copies for review before hiding them. Review possible matches and inconsistent translations separately.
+Find duplicates across sources within the filtered results. Curator selects only exact matches by source priority. Review uncertain matches with the magnifier: see which fields differ, open either sheet, or exclude the comparison without hiding entries. In translations, distinguish conflicting names from untranslated ones.
 
 ![Duplicates and source priority](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/duplicate-sources.png)
 
