@@ -1,5 +1,7 @@
 import { MODULE_ID, STORAGE_SETTING } from "../settings.js";
 
+import { normalizeDuplicateExclusions } from "./duplicate-review-service.js";
+
 const RESERVED_PROFILE_NAMES = new Set([
     "__proto__",
     "prototype",
@@ -151,6 +153,9 @@ export class StorageService {
             }
 
             profile.hiddenUuids = [...hiddenUuids];
+            const exclusions = normalizeDuplicateExclusions(profile.duplicateExclusions);
+            if (exclusions.length) profile.duplicateExclusions = exclusions;
+            else delete profile.duplicateExclusions;
 
             delete profile.rules;
 
@@ -269,10 +274,42 @@ export class StorageService {
             profile: {
                 name: profile.name,
                 hiddenUuids: structuredClone(profile.hiddenUuids),
-                filters: structuredClone(profile.filters)
+                filters: structuredClone(profile.filters),
+                ...(profile.duplicateExclusions?.length && { duplicateExclusions: profile.duplicateExclusions })
             }
         };
 
+    }
+
+    static getDuplicateExclusions(profileId) {
+        const data = this._getData();
+        return data.profiles[profileId ?? data.activeProfile]?.duplicateExclusions ?? [];
+    }
+
+    static async addDuplicateExclusions(profileId, pairs) {
+        const data = this._getData();
+        const profile = data.profiles[profileId];
+        if (profileId !== data.activeProfile || !profile) return false;
+        const previous = profile.duplicateExclusions ?? [];
+        const next = normalizeDuplicateExclusions([...previous, ...normalizeDuplicateExclusions(pairs)]);
+        if (next.length === previous.length) return false;
+        profile.duplicateExclusions = next;
+        await this._saveData(data);
+        return true;
+    }
+
+    static async removeDuplicateExclusion(profileId, pair) {
+        const data = this._getData();
+        const profile = data.profiles[profileId];
+        const [target] = normalizeDuplicateExclusions([pair]);
+        if (profileId !== data.activeProfile || !profile || !target) return false;
+        const previous = profile.duplicateExclusions ?? [];
+        const next = previous.filter(([a, b]) => a !== target[0] || b !== target[1]);
+        if (next.length === previous.length) return false;
+        if (next.length) profile.duplicateExclusions = next;
+        else delete profile.duplicateExclusions;
+        await this._saveData(data);
+        return true;
     }
 
     static getActiveProfileId() {
@@ -393,7 +430,8 @@ export class StorageService {
         data.profiles[newProfileId] = {
             name,
             hiddenUuids: structuredClone(sourceProfile.hiddenUuids),
-            filters: structuredClone(sourceProfile.filters)
+            filters: structuredClone(sourceProfile.filters),
+            ...(sourceProfile.duplicateExclusions?.length && { duplicateExclusions: sourceProfile.duplicateExclusions })
         };
 
         data.activeProfile = newProfileId;
@@ -478,6 +516,8 @@ export class StorageService {
             hiddenUuids: uniqueHiddenUuids,
             filters
         };
+        const exclusions = normalizeDuplicateExclusions(importedProfile.duplicateExclusions);
+        if (exclusions.length) data.profiles[profileId].duplicateExclusions = exclusions;
 
         data.activeProfile = profileId;
 
