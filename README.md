@@ -1,47 +1,53 @@
 # Compendium Curator
 
-Compendium Curator extends the D&D5e Compendium Browser in Foundry VTT. Curate what players see, customize items and build loot tables without changing the source compendiums.
-
 [Install in Foundry](https://foundryvtt.com/packages/compendium-curator) · [Release 0.7.0](https://github.com/kaindanin/compendium-curator/releases/tag/v0.7.0) · [User guide](https://github.com/kaindanin/compendium-curator/blob/main/docs/guide.md) · [Español](https://github.com/kaindanin/compendium-curator/blob/main/README.es.md)
 
 ## Features
 
-Screenshots are from **0.7.0**. Available in English and Spanish.
+[Visibility and profiles](#visibility-and-profiles) · [Duplicates and source priority](#duplicates-and-source-priority) · [Item overrides](#item-overrides) · [Categories and custom filters](#categories-and-custom-filters) · [Build loot tables](#build-loot-tables) · [Generate and back up tables](#generate-and-back-up-tables) · [Fill inventories](#fill-inventories)
+
+### Visibility and profiles
+
+Select, hide or restore individual entries in bulk without deleting them or changing their permissions. Filter for visible, hidden or all entries. Working profiles are independent of the public one players see; create, rename, duplicate, import or export them.
+
+![Visibility and profiles](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/gm-player-profiles.jpg)
 
 ### Duplicates and source priority
 
-Group exact matches, then select lower-priority copies for review before hiding them. Possible matches stay separate.
+Find exact duplicates across enabled sources. Order the sources you want to keep and let Curator select lower-priority copies for review before hiding them. Review possible matches and inconsistent translations separately.
 
 ![Duplicates and source priority](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/duplicate-sources.png)
 
-### GM and player profiles
-
-Hide or restore entries without deleting them. Use a GM editing profile independently of the one players see.
-
-![GM and player profiles](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/gm-player-profiles.jpg)
-
 ### Item overrides
 
-Edit an item in its D&D5e sheet and switch between Original and Modified. The source stays untouched.
+Edit an item in the D&D5e sheet, compare Original with Modified, and save, cancel or reset changes. The original compendium is untouched. When imported into an actor’s inventory, the modified item becomes an independent copy.
 
 ![Item overrides](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/item-overrides.png)
 
-### Table Manager
+### Categories and custom filters
 
-Organize RollTables in folders and generate them in the world or in a compendium.
+Save combinations of Compendium Browser filters as named groups, with a live preview. Combine multiple groups in a category, add or exclude entries by hand, then reuse the category in any number of loot tables.
 
-![Table Manager](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/table-manager.png)
+![Categories and custom filters](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/category-filters.png)
 
-### Categories and linked tables
+### Build loot tables
 
-Build loot tables from reusable categories, handpicked items and weighted links to other tables.
+Arrange tables in folders. Build a table from reusable categories, handpicked items and links to other tables. Set weights and rules, use a flat or grouped distribution, and see why entries are included or excluded. Linked tables keep their own rules.
 
-![Categories and linked tables](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/table-content.png)
+![Table Manager with three example loot tables](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/table-manager.png)
 
-### Batch generation preview
+![Table composition: categories, includes and linked tables](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/table-content.png)
 
-Check which tables will be created, updated or skipped, and where they will go, before confirming.
+### Generate and back up tables
 
-![Batch generation preview](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/batch-preview.png)
+Generate or update tables individually, by folder or in bulk. Review what will be created, updated or skipped and where it will go before confirming. Export a table with its dependencies or back up the entire manager.
+
+![Generate and back up tables](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/batch-preview.png)
+
+### Fill inventories
+
+Use a reusable profile to roll from one or more tables and fill an existing actor or supported container. Check the destination, roll again, remove results or adjust quantities in the preview. Nothing is added until you confirm.
+
+![Fill inventories](https://raw.githubusercontent.com/kaindanin/compendium-curator/main/docs/screenshots/inventory-preview.png)
 
 By **Argulf** · [Support the project](https://ko-fi.com/argulf)
